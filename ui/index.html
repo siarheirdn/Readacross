@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Readacross</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="house">
+<nav>
+  <ul id="sections"></ul>
+  <h2 data-t="home.groups"></h2>
+  <ul id="groupList"></ul>
+  <form id="addGroup" class="row"><input id="groupName" maxlength="80" data-t-placeholder="groups.newName"><button data-t-title="groups.create">+</button></form>
+  <div class="bottom"><a href="terms.html" data-t="nav.dictionary"></a></div>
+</nav>
+<main>
+  <header class="row spread"><h1 id="title"></h1><span id="tools" class="row"></span></header>
+  <p id="error" class="error" role="alert" hidden></p>
+  <input id="find" type="search" data-t-placeholder="home.find">
+  <ul id="list" class="list"></ul>
+  <footer id="usage"></footer>
+</main>
+<script src="locale.js"></script>
+<script src="common.js"></script>
+<script src="groups.js"></script>
+<script src="index.js"></script>
+</body>
+</html>

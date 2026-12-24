@@ -1,0 +1,66 @@
+{
+  "name": "readacross",
+  "productName": "Readacross",
+  "version": "0.14.0",
+  "description": "Мини-браузер, который переводит статьи и поясняет термины через подписку Claude",
+  "author": "Siarhei",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.siarheirdn.readacross",
+    "productName": "Readacross",
+    "executableName": "Readacross",
+    "electronLanguages": [
+      "en-US",
+      "es",
+      "fr",
+      "ru"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**",
+      "ui/**",
+      "locales/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.productivity"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office",
+      "artifactName": "Readacross.${ext}"
+    },
+    "publish": null,
+    "portable": {
+      "artifactName": "Readacross.${ext}",
+      "splashImage": "build/splash.bmp"
+    }
+  }
+}
