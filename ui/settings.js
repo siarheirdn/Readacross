@@ -42,6 +42,8 @@ async function openSettings() {
     const models = KINDS.map(() => modelPicker(p === 'claude' ? 'claude-sonnet-5-6' : 'gpt-6.2-sol'));
     const efforts = KINDS.map((k) => { const s = select(['low', 'medium', 'high'].map((v) => [v, t('effort.' + v)]), base.effort[k]); s.ariaLabel = t('settings.effort'); return s; });
     const file = el('input', { value: base.path, placeholder: now.found[p] || t('settings.pathMissing'), spellcheck: false });
+    const billing = select([['subscription', t('pay.subscription')], ['key', t('pay.key')]], base.billing);
+    const keyHint = el('p', { className: 'hint', textContent: t('pay.hint', { name: p === 'claude' ? 'ANTHROPIC_API_KEY' : 'CODEX_API_KEY' }) });
     const again = el('button', { textContent: t('sub.check') });
     const trial = el('button', { textContent: t('sub.test') });
     const answer = el('p', { className: 'answer', role: 'status' });
@@ -59,27 +61,30 @@ async function openSettings() {
       again.disabled = true;
       state.replaceChildren(el('p', { className: 'waiting', textContent: t('sub.checking') }));
       try {
-        const s = await api('POST', '/api/subscription', { provider: p, path: file.value });
+        const s = await api('POST', '/api/subscription', { provider: p, path: file.value, billing: billing.value });
         api('GET', '/api/models/' + p).then(fillModels).catch(() => {});
         if (!s.loggedIn) state.replaceChildren(el('p', { className: 'error', textContent: t('sub.noLogin') }), el('code', { textContent: s.login }));
         else {
           const plan = s.plan ? t('sub.plan', { plan: s.plan[0].toUpperCase() + s.plan.slice(1) }) : t('sub.noPlan');
           state.replaceChildren(el('p', { className: 'good', textContent: plan }), el('small', { textContent: [s.account, s.version && t('sub.version', { v: s.version })].filter(Boolean).join(' · ') }));
-          if (s.paid) state.append(el('p', { className: 'error', textContent: t('sub.paid') }));
+          if (s.paid) state.replaceChildren(el('p', { className: billing.value === 'key' ? 'good' : 'error', textContent: t('sub.paid') }), el('small', { textContent: s.version && t('sub.version', { v: s.version }) }));
+          if (s.noKey) state.append(el('p', { className: 'error', textContent: t('pay.noKey', { name: s.noKey }) }));
           state.append(...s.limits.map(limitRow));
           if (s.asOf) state.append(el('p', {}, el('small', { textContent: t('sub.asOf', { time: new Date(s.asOf).toLocaleString(LOCALE.lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) })));
-          if (!s.limits.length) state.append(el('p', {}, el('small', { textContent: t('sub.noLimits') + (s.why ? ' ' + t('sub.why', { why: s.why }) : '') })));
+          if (!s.limits.length && !s.paid) state.append(el('p', {}, el('small', { textContent: t('sub.noLimits') + (s.why ? ' ' + t('sub.why', { why: s.why }) : '') })));
         }
       } catch (e) { state.replaceChildren(el('p', { className: 'error', textContent: e.message })); }
       again.disabled = false;
     };
     again.onclick = check;
+    billing.onchange = () => { keyHint.hidden = billing.value !== 'key'; check(); };
+    keyHint.hidden = billing.value !== 'key';
     trial.onclick = async () => {
       trial.disabled = true;
       answer.className = 'answer waiting';
       answer.textContent = t('sub.testing');
       try {
-        const r = await api('POST', '/api/test', { provider: p, path: file.value, model: models[0].value });
+        const r = await api('POST', '/api/test', { provider: p, path: file.value, model: models[0].value, billing: billing.value });
         answer.className = 'answer good';
         answer.textContent = t('sub.testOk', { model: r.model || TOOL_NAMES[p], s: r.seconds });
         check(); // the model version is known now, and the limit may have changed
@@ -90,9 +95,9 @@ async function openSettings() {
     const step = (i, name, hint) => field(t(name), hint ? t(hint) : '', el('span', { className: 'step' }, models[i].box, efforts[i]));
     const editor = step(2, 'settings.modelEdit');
     parts[p] = {
-      models, efforts, file, check, editor,
+      models, efforts, file, billing, check, editor,
       boxes: [
-        el('div', {}, field(t('settings.path', { tool: TOOL_NAMES[p] }), t('settings.pathHint'), file)),
+        el('div', {}, field(t('settings.path', { tool: TOOL_NAMES[p] }), t('settings.pathHint'), file), field(t('pay.title'), '', billing), keyHint),
         el('div', {}, step(0, 'settings.modelTranslate'), step(1, 'settings.modelStudy', 'settings.modelStudyHint'), editor),
         el('div', {}, step(3, 'settings.modelExplain')),
       ],
@@ -188,7 +193,7 @@ async function openSettings() {
     err, el('div', { className: 'row end' }, save, close));
   showProvider(now.provider);
   save.onclick = async () => {
-    const pick = (p) => ({ path: parts[p].file.value, ...Object.fromEntries(KINDS.map((k, i) => [k, parts[p].models[i].value])), effort: Object.fromEntries(KINDS.map((k, i) => [k, parts[p].efforts[i].value])) });
+    const pick = (p) => ({ path: parts[p].file.value, billing: parts[p].billing.value, ...Object.fromEntries(KINDS.map((k, i) => [k, parts[p].models[i].value])), effort: Object.fromEntries(KINDS.map((k, i) => [k, parts[p].efforts[i].value])) });
     try {
       await api('PUT', '/api/settings', {
         provider: cards.querySelector(':checked').value, claude: pick('claude'), codex: pick('codex'), ui: ui.value,

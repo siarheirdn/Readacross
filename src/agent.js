@@ -93,8 +93,10 @@ const claude = {
   cheapest: async () => 'haiku',
   middle: async () => 'sonnet',
   plan: claudePlan,
-  // Variables that would send requests through the paid API or a cloud.
-  paid: /^(ANTHROPIC_.*|CLAUDECODE|CLAUDE_CODE_USE_.*)$/i,
+  // Variables that send requests through the paid API or a cloud, and those that alone are enough
+  // to sign in. They are passed on only if the user has chosen to pay by key.
+  paid: /^(ANTHROPIC_.*|CLAUDE_CODE_USE_.*)$/i,
+  keys: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'],
   async args({ model, system, search, effort = 'low' }) {
     const a = ['-p', '--model', model, '--system-prompt-file', system,
       '--tools', search ? 'WebSearch' : '', '--strict-mcp-config', '--disable-slash-commands', '--no-chrome',
@@ -159,6 +161,7 @@ const codex = {
   },
   plan: codexPlan,
   paid: /^(OPENAI_.*|CODEX_API_KEY)$/i,
+  keys: ['CODEX_API_KEY'],
   async args({ model, system, search, bin, dir, effort = 'low' }) {
     // Codex treats an unknown switch as an error, so ask which ones it knows.
     if (!codexKnown.has(bin)) codexKnown.set(bin, new Set((await capture(bin, ['features', 'list'])).out.split('\n').map((l) => l.split(/\s/)[0])));
@@ -281,7 +284,9 @@ function codexServer(bin) {
   });
 }
 
-const cleanEnv = (tool, env) => Object.fromEntries(Object.entries(env).filter(([k]) => !tool.paid.test(k)));
+// CLAUDECODE tells Claude Code that it runs inside itself, so it always goes.
+const cleanEnv = (tool, env, byKey = false) => Object.fromEntries(Object.entries(env).filter(([k]) => !/^CLAUDECODE$/i.test(k) && (byKey || !tool.paid.test(k))));
+const hasKey = (tool, env = process.env) => Object.entries(env).some(([k, v]) => v && tool.keys.includes(k.toUpperCase()));
 
 function capture(bin, args, tool) {
   return new Promise((resolve) => {
@@ -332,16 +337,19 @@ class Agent {
     return { provider, tool, bin };
   }
 
+  byKey(provider) { return this.getSettings()[provider].billing === 'key'; }
+
   // subscription collects everything the settings show about the program and the plan.
-  async subscription(provider, given) {
+  async subscription(provider, given, billing) {
     const { tool, bin } = this.current(provider, given);
     const version = await capture(bin, ['--version']);
     if (!version.ok) throw new Error(explainError(tool, version.err.trim()));
-    const [plan, cheapest] = await Promise.all([tool.plan(bin), tool.cheapest(bin).catch(() => '')]);
+    const byKey = billing ? billing === 'key' : this.byKey(provider), key = byKey && hasKey(tool);
+    const [plan, cheapest] = await Promise.all([key ? { loggedIn: true, plan: '', paid: true, limits: [] } : tool.plan(bin), tool.cheapest(bin).catch(() => '')]);
     let asOf = null;
     if (plan.limits?.length) this.noteLimits(provider, plan.limits);
-    else if (plan.loggedIn) ({ limits: plan.limits, asOf } = this.lastLimits(provider));
-    return { version: version.out.match(/\d+(\.\d+)+/)?.[0] || '', login: tool.login, cheapest, asOf, ...plan };
+    else if (plan.loggedIn && !plan.paid) ({ limits: plan.limits, asOf } = this.lastLimits(provider));
+    return { version: version.out.match(/\d+(\.\d+)+/)?.[0] || '', login: tool.login, cheapest, asOf, noKey: byKey && !key ? tool.keys[0] : '', ...plan };
   }
 
   // setup tells the home page which program is still to be installed or signed in to.
@@ -349,15 +357,15 @@ class Agent {
   async setup() {
     return Promise.all(Object.entries(TOOLS).map(async ([id, tool]) => {
       const given = this.getSettings()[id].path, bin = given && isFile(given) ? given : tool.locate();
-      const ready = !!bin && !(await tool.signedOut(bin).catch(() => false));
+      const ready = !!bin && ((this.byKey(id) && hasKey(tool)) || !(await tool.signedOut(bin).catch(() => false)));
       return { id, installed: !!bin, ready, install: tool.install, login: tool.login, guide: tool.guide };
     }));
   }
 
   // test sends one short request: only that proves that the subscription answers.
-  async test(provider, given, model) {
+  async test(provider, given, model, billing) {
     const started = Date.now();
-    const ans = await this.run({ provider, given, model, system: 'Answer with one word.', prompt: 'Reply with the word OK.' });
+    const ans = await this.run({ provider, given, model, billing, system: 'Answer with one word.', prompt: 'Reply with the word OK.' });
     return { model: ans.version || ans.model, seconds: ((Date.now() - started) / 1000).toFixed(1) };
   }
 
@@ -399,7 +407,7 @@ class Agent {
     try { fs.writeFileSync(this.seenFile, JSON.stringify(this.seen)); } catch { /* only a hint in the settings */ }
   }
 
-  async run({ kind, system, prompt, search = false, signal, onText, onUsage, provider: wanted, given, model: asked }) {
+  async run({ kind, system, prompt, search = false, signal, onText, onUsage, provider: wanted, given, model: asked, billing }) {
     signal?.throwIfAborted();
     const { provider, tool, bin } = this.current(wanted, given);
     const model = (asked ?? this.getSettings()[provider][kind]) || await (CAREFUL.includes(kind) ? tool.middle(bin) : tool.cheapest(bin));
@@ -414,7 +422,7 @@ class Agent {
       signal?.throwIfAborted();
       return await new Promise((resolve, reject) => {
         const child = spawn(bin, args, {
-          cwd: this.dir, env: cleanEnv(tool, process.env), windowsHide: true,
+          cwd: this.dir, env: cleanEnv(tool, process.env, billing ? billing === 'key' : this.byKey(provider)), windowsHide: true,
           signal: signal ? AbortSignal.any([signal, limit]) : limit,
         });
         this.live.add(child);
@@ -447,4 +455,4 @@ class Agent {
   }
 }
 
-module.exports = { Agent, TOOLS, cleanEnv, createParser, cleanURL, registryPath, readUsage, readWindows };
+module.exports = { Agent, TOOLS, cleanEnv, hasKey, createParser, cleanURL, registryPath, readUsage, readWindows };

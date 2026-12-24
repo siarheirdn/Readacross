@@ -19,7 +19,7 @@ Then you read:
 - **You can ask.** Select a passage and press "Simply", "Why" or "Example", or ask your own question. The answers stay with the article.
 - **Nothing is lost.** Articles, translations, answers and your dictionary of terms are kept on your computer.
 
-> **You need one of two programs: Claude Code or Codex**, with its paid subscription (Claude or ChatGPT). They do the translating, Readacross has no model of its own. If you already have one, there is no API key to get and no separate bill. If not, [setting it up](#set-up) is two commands.
+> **You need one of two programs: Claude Code or Codex**, signed in with your Claude or ChatGPT account. They do the translating, Readacross has no model of its own. If you already have one, there is no API key to get and no separate bill. If not, [setting it up](#set-up) is two commands.
 
 **When you do not need it:** if you only want the gist of a page, the translator in your browser is instant and free. Readacross takes longer and uses your subscription limit. It is for articles you want to understand, not skim.
 
@@ -56,7 +56,7 @@ Open PowerShell on Windows, or Terminal on macOS and Linux.
 1. Install. Windows: `irm https://claude.ai/install.ps1 | iex`. macOS and Linux: `curl -fsSL https://claude.ai/install.sh | bash`
 2. Open a new window and sign in: `claude auth login`
 
-**Codex**, for a ChatGPT plan that includes it (Plus, Pro, Business, Edu or Enterprise):
+**Codex**, for a ChatGPT account (every plan includes it, the paid ones have higher limits):
 
 1. Install. Windows: `irm https://chatgpt.com/codex/install.ps1 | iex`. macOS and Linux: `curl -fsSL https://chatgpt.com/codex/install.sh | sh`
 2. Open a new window and sign in: `codex login`
@@ -113,8 +113,8 @@ Node.js 22.12 or newer is needed.
 
 Every push to `main` is tested and built for Windows, macOS and Linux. To make a release, set the version in `package.json`, commit, then push a tag with the same number:
 
-    git tag v0.17.0
-    git push origin v0.17.0
+    git tag v0.18.0
+    git push origin v0.18.0
 
 GitHub builds the program and prepares a draft release with the files. Check it and press "Publish release".
 
@@ -131,4 +131,5 @@ The program used to be called Conclusion AI. On the first start its data is copi
 - There is no local server and no open ports.
 - Web sites open in a separate session and have no access to the program.
 - The model cannot run commands or read files. For term explanations it may only search the web. Links are shown if the search returned them or, when the program does not report that, if the page really opens.
-- `ANTHROPIC_*`, `CLAUDE_CODE_USE_*`, `OPENAI_*` and `CODEX_API_KEY` are removed from the environment, so that you do not pay for an API or a cloud by accident.
+- You sign in to Claude Code or Codex yourself, on their own pages. Readacross never sees or stores your password, token or key.
+- By default you pay by subscription, and API keys found in the environment are not passed on, so that you do not get a bill by accident. To pay by key, choose "By API key" in the settings and set `ANTHROPIC_API_KEY` or `CODEX_API_KEY`.

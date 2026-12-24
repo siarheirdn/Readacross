@@ -75,8 +75,8 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
       return json(i18n.list());
     },
     'GET setup': async () => json({ windows: process.platform === 'win32', tools: await agent.setup() }),
-    'POST subscription': async (_, { provider, path: given }) => json(await agent.subscription(provider, given.trim())),
-    'POST test': async (_, { provider, path: given, model }) => json(await agent.test(provider, given.trim(), model)),
+    'POST subscription': async (_, { provider, path: given, billing }) => json(await agent.subscription(provider, given.trim(), billing)),
+    'POST test': async (_, { provider, path: given, model, billing }) => json(await agent.test(provider, given.trim(), model, billing)),
     'GET models': async (provider) => json(await agent.models(provider)),
     'GET terms': (lang) => json(Object.fromEntries(store.dict(checkLang(lang)))),
     'POST terms/remove': (lang, { term }) => { store.removeTerm(checkLang(lang), term); return json(true); },

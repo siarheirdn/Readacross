@@ -15,7 +15,7 @@ function writeAtomic(file, text) {
 
 // Model and thoroughness are set for each step. An empty model means the program chooses.
 const KINDS = ['translate', 'study', 'edit', 'explain'];
-const tool = () => ({ path: '', translate: '', study: '', edit: '', explain: '', effort: { translate: 'medium', study: 'medium', edit: 'medium', explain: 'low' } });
+const tool = () => ({ path: '', billing: 'subscription', translate: '', study: '', edit: '', explain: '', effort: { translate: 'medium', study: 'medium', edit: 'medium', explain: 'low' } });
 const DEFAULTS = {
   provider: '', // empty: take the program that is installed
   claude: tool(), codex: tool(),
@@ -36,6 +36,7 @@ function tidySettings(raw, first = { ui: 'en', target: 'en' }) {
     const from = raw?.[p];
     if (!from || typeof from !== 'object') continue;
     if (typeof from.path === 'string') s[p].path = from.path.trim().replace(/^"(.*)"$/, '$1');
+    if (from.billing === 'key') s[p].billing = 'key';
     for (const k of KINDS) {
       if (from[k] === '' || /^\w[\w.[\]-]*$/.test(from[k] || '')) s[p][k] = from[k];
       if (['low', 'medium', 'high'].includes(from.effort?.[k])) s[p].effort[k] = from.effort[k];

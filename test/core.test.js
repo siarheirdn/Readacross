@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const T = require('../src/text');
-const { registryPath, TOOLS, createParser, cleanEnv } = require('../src/agent');
+const { registryPath, TOOLS, createParser, cleanEnv, hasKey } = require('../src/agent');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -53,8 +53,11 @@ test('Codex stream: answer and error', () => {
   assert.deepEqual([bad.done, bad.error], [false, 'usage limit']);
 });
 
-test('the paid API is not picked up from the environment', () => {
+test('the paid API is not picked up from the environment unless chosen', () => {
   assert.deepEqual(cleanEnv(TOOLS.claude, { PATH: '/bin', ANTHROPIC_API_KEY: 'x', Anthropic_Base_Url: 'y', CLAUDE_CODE_USE_BEDROCK: '1' }), { PATH: '/bin' });
+  assert.deepEqual(cleanEnv(TOOLS.claude, { ANTHROPIC_API_KEY: 'x', CLAUDECODE: '1' }, true), { ANTHROPIC_API_KEY: 'x' });
+  assert.ok(hasKey(TOOLS.claude, { anthropic_api_key: 'x' }) && !hasKey(TOOLS.claude, { ANTHROPIC_API_KEY: '', CODEX_API_KEY: 'x' }) && hasKey(TOOLS.codex, { CODEX_API_KEY: 'x' }));
+  assert.deepEqual([tidySettings({}).claude.billing, tidySettings({ claude: { billing: 'key' } }).claude.billing, tidySettings({ claude: { billing: 'x' } }).claude.billing], ['subscription', 'key', 'subscription']);
   assert.deepEqual(cleanEnv(TOOLS.codex, { PATH: '/bin', OPENAI_API_KEY: 'x', CODEX_API_KEY: 'y', CODEX_HOME: 'h' }), { PATH: '/bin', CODEX_HOME: 'h' });
 });
 
