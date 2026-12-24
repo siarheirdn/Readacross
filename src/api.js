@@ -151,6 +151,7 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
     'POST side/keep': async () => { await browser.keepSelection(); return json(true); },
     'POST side/tab': () => { const url = browser.side.view.webContents.getURL(); browser.closeSide(); browser.openURL(url); return json(true); },
     'POST side/fold': () => { browser.foldSide(); return json(true); },
+    'PUT side/width': (_, { width }) => { browser.sizeSide(width); return json(true); },
     'POST side/close': () => { browser.closeSide(); return json(true); },
     'POST overlay/close': () => { browser.closeOverlay(); return json(true); },
     'POST articles/opened': (id) => { const a = article(id); a.opened = new Date().toISOString(); store.save(a); return json(true); },

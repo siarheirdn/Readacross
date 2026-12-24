@@ -10,5 +10,17 @@ $('keep').onclick = async () => {
 $('tab').onclick = () => api('POST', '/api/side/tab').catch(() => {});
 $('fold').onclick = () => api('POST', '/api/side/fold').catch(() => {});
 $('shut').onclick = () => api('POST', '/api/side/close').catch(() => {});
+// The left edge changes the width. The page moves together with the edge, so count from the screen.
+let next = null;
+const send = async () => { while (next !== null) { const width = next; next = -1; await api('PUT', '/api/side/width', { width }).catch(() => {}); if (next === -1) next = null; } };
+$('grip').onpointerdown = (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  $('grip').setPointerCapture(e.pointerId);
+  const size = innerWidth, from = e.screenX;
+  $('grip').onpointermove = (m) => { const idle = next === null; next = Math.max(0, size + from - m.screenX); if (idle) send(); };
+};
+$('grip').onlostpointercapture = () => { $('grip').onpointermove = null; };
+$('grip').ondblclick = () => api('PUT', '/api/side/width', { width: null }).catch(() => {});
 document.addEventListener('side', load);
 load();

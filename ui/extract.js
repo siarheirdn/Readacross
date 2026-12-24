@@ -176,7 +176,7 @@ function renderInline(html, links = []) {
 function renderMarkdown(text) {
   const out = document.createDocumentFragment();
   const spans = (s, to) => {
-    for (const part of s.split(/(<t k="[^"]*">.*?<\/t>|`[^`\n]+`|\*\*[^*\n]+\*\*)/)) {
+    for (const part of s.split(/(<t k="[^"]*">.*?<\/t>|`[^`\n]+`|\*\*[^*\n]+\*\*|(?<![\p{L}\p{N}*])\*(?![\s*])[^*\n]*[^*\s]\*(?![\p{L}\p{N}*]))/u)) {
       const t = part.match(/^<t k="([^"]*)">(.*?)<\/t>$/);
       if (t) {
         const b = markTerm(t[1] || t[2]);
@@ -186,6 +186,7 @@ function renderMarkdown(text) {
       }
       if (/^`.+`$/.test(part)) to.append(el('code', { textContent: part.slice(1, -1) }));
       else if (/^\*\*.+\*\*$/.test(part)) to.append(spans(part.slice(2, -2), el('strong')));
+      else if (/^\*[^*]+\*$/.test(part)) to.append(spans(part.slice(1, -1), el('em')));
       else to.append(part);
     }
     return to;
