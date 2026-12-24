@@ -164,7 +164,6 @@ function status() {
   const from = source();
   $('way').textContent = (from ? languageName(from) + ' ' : '') + '→ ' + languageName(art.lang);
   $('way').disabled = art.running;
-  $('redo').hidden = art.running || fresh;
   $('way').setAttribute('aria-expanded', !$('start').hidden);
   $('run').hidden = !art.running && (fresh || done === text.length);
   $('run').textContent = art.running ? t('status.stop') : t('start.rest', { n: text.length - done });
@@ -194,7 +193,11 @@ async function load() {
   marks();
   paintTerms();
   document.title = $('text').querySelector('h1')?.querySelector('.dst')?.textContent || art.title;
-  if (first) { panel(); showPanel(art.notes.length > 0 && !narrow.matches && !wasFolded()); }
+  if (first) {
+    const side = await api('GET', '/api/side'); // after a reload Google's answer is still there
+    if (side.article === id) { google = { term: side.term, quote: side.term }; tab = 'google'; }
+    panel(); showPanel((art.notes.length > 0 || !!google) && !narrow.matches && !wasFolded());
+  }
   if (art.running) setTimeout(() => load().catch((e) => showError(e.message)), 1000);
 }
 
@@ -216,8 +219,6 @@ function paintTerms() {
 // openTerm opens an explanation below the paragraph with the term. An explanation can
 // have its own terms, they open below it.
 function openTerm(term, from) {
-  const ask = () => api('POST', '/api/side', { term }).catch((e) => showError(e.message));
-  const google = settings.explain === 'google';
   const outer = from.closest('.termbox');
   const h = from.closest('[data-b]');
   const block = +(outer ? outer.dataset.block : h.dataset.b);
@@ -228,7 +229,9 @@ function openTerm(term, from) {
   if (old) { closeTerm(old); return; }
 
   const ready = explained(key);
-  if (google && !ready) { ask(); return; } // the answer opens in the side panel
+  const byGoogle = settings.explain === 'google';
+  const search = () => askGoogle(term, block, from.classList.contains('term') ? from.textContent.trim() : term);
+  if (byGoogle && !ready) { search(); return; } // the answer opens in the side panel
 
   const body = el('div', { className: 'a' });
   const here = el('p', { className: 'here' });
@@ -244,7 +247,7 @@ function openTerm(term, from) {
   box.trigger = from.classList.contains('term') ? from : null;
   close.onclick = () => { closeTerm(box); box.trigger?.focus(); };
   more.onclick = () => choose(block, term);
-  redo.onclick = () => (google ? ask() : fetchTerm());
+  redo.onclick = () => (byGoogle ? search() : fetchTerm());
   if (outer) outer.append(box); else anchor.after(box);
   box.trigger?.setAttribute('aria-expanded', 'true');
 
@@ -253,7 +256,7 @@ function openTerm(term, from) {
     body.className = 'a';
     body.replaceChildren(renderMarkdown(x.text));
     putHere(x.here);
-    redo.textContent = t(google ? 'term.google' : x.shared ? 'term.forArticle' : 'term.again');
+    redo.textContent = t(byGoogle ? 'term.google' : x.shared ? 'term.forArticle' : 'term.again');
     links.replaceChildren(...(x.links || []).filter((l) => webURL(l.url)).map((l) => el('li', {}, el('a', { href: l.url, target: '_blank', rel: 'noreferrer', textContent: l.title }), el('small', { textContent: ' ' + new URL(l.url).hostname }))));
     paintTerms();
   };
@@ -344,10 +347,13 @@ function noteItem(n) {
   return el('div', { className: 'item' }, go, el('small', { textContent: n.messages.map((m) => m.q).join(' · ') }));
 }
 
-// The panel is visible when it has something to show, and it can be folded. It stays folded
-// for other articles too, until the user asks for an explanation.
+// One panel on the right with two tabs: Google's answer about a term, and questions to the model.
+// Both are about the same place in the text. The panel stays closed for other articles too, until
+// the user asks for an explanation. In a narrow window it lies over the text.
 const narrow = matchMedia('(max-width: 900px)');
 let open = false;
+let tab = 'model';
+let google = null; // what Google is explaining: {term, quote}, quote is how it is written in the text
 const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* not remembered, no harm done */ } };
 const recall = (key) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
 const remember = (folded) => keep('panel', folded ? 'folded' : '');
@@ -357,39 +363,107 @@ function showPanel(on) {
   if (on !== open) steady(() => { open = on; document.querySelector('.cols').classList.toggle('with-panel', on); $('panel').hidden = !on; });
   $('notes').textContent = t('panel.title') + (art.notes.length ? ' · ' + art.notes.length : '');
   $('notes').setAttribute('aria-expanded', open);
-  $('notes').hidden = !art.notes.length && !open; // nothing has been asked yet, so there is nothing to open
+  $('notes').hidden = !art.notes.length && !google && !open; // nothing has been asked yet, so there is nothing to open
+  place();
 }
 
-function foldButton() {
-  const b = el('button', { className: 'quiet fold', textContent: t('common.fold') });
-  b.onclick = () => {
-    if (art.notes.length) { remember(true); showPanel(false); $('notes').focus(); return; }
-    if (!asking) { sel = null; marks(); }
-    showPanel(false);
-  };
-  return b;
+function closePanel() {
+  remember(true);
+  if (!asking) { sel = null; marks(); }
+  showPanel(false);
 }
 
 $('panel').hidden = true;
-$('notes').onclick = () => { if (art.notes.length) remember(open); showPanel(!open); };
-// There is little room next to Google's answer: the panel opens there only on request.
-narrow.onchange = () => { if (art) showPanel(open && (!narrow.matches || !!sel)); };
+$('notes').onclick = () => { if (open) { closePanel(); return; } remember(false); panel(); showPanel(true); };
+narrow.onchange = () => { if (art && narrow.matches) showPanel(false); };
 
-// The panel has three parts: a header, the place in the text with one conversation about it,
-// and a question box that is always at the bottom.
+// Google's page is a separate view that the program puts over the empty place in the panel,
+// so it has to know where that place is. Only the latest position matters.
+let placed = '', placing = false;
+async function place() {
+  const slot = $('slot');
+  const r = open && slot && !document.querySelector('dialog[open]') ? slot.getBoundingClientRect() : null;
+  const now = JSON.stringify({ article: id, rect: r && { x: r.x, y: r.y, width: r.width, height: r.height }, scale: devicePixelRatio });
+  if (now === placed) return;
+  placed = now;
+  if (placing) return;
+  placing = true;
+  for (let sent = ''; sent !== placed;) { sent = placed; await api('PUT', '/api/side/place', JSON.parse(sent)).catch(() => {}); }
+  placing = false;
+}
+const watch = new ResizeObserver(place);
+addEventListener('resize', place);
+document.addEventListener('toggle', place, true); // our dialogs must not be under Google's page
+
+async function askGoogle(term, block, quote) {
+  try { await api('POST', '/api/side', { term }); } catch (e) { showError(e.message); return; }
+  google = { term, quote };
+  if (!asking) { sel = { block, quote }; marks(); }
+  tab = 'google';
+  remember(false);
+  panel();
+  showPanel(true);
+}
+// Google's page was closed or taken by another article.
+document.addEventListener('side', () => { google = null; if (tab === 'google') { tab = 'model'; if (art) { panel(); showPanel(false); } } });
+
+const isShort = (at) => !!at?.quote && at.quote.length <= 80 && art.blocks[at.block].kind !== 'code';
+
+function switchTo(name) {
+  if (name === 'google' && isShort(sel) && google?.quote !== sel.quote) { askGoogle(sel.quote, sel.block, sel.quote); return; }
+  tab = name;
+  panel();
+}
+
+function panelHead() {
+  const one = (name, text) => {
+    const b = el('button', { type: 'button', role: 'tab', textContent: text });
+    b.setAttribute('aria-selected', tab === name);
+    b.onclick = () => switchTo(name);
+    return b;
+  };
+  const close = el('button', { className: 'quiet', title: t('common.close'), ariaLabel: t('common.close') }, icon('m4 4 8 8m0-8-8 8'));
+  close.onclick = () => { closePanel(); $('notes').focus(); };
+  const tabs = el('div', { className: 'tabs', role: 'tablist' }, one('google', 'Google'), one('model', t('panel.model') + (art.notes.length ? ' · ' + art.notes.length : '')));
+  return el('div', { className: 'head' }, tabs, close);
+}
+
+function googlePanel() {
+  if (!google) return [el('div', { className: 'body' }, el('p', { className: 'hint', textContent: t('panel.hintGoogle') }))];
+  const note = el('small', { role: 'status' });
+  const save = el('button', { textContent: t('side.keep'), title: t('side.keepHint') });
+  save.onclick = async () => {
+    note.className = '';
+    try { await api('POST', '/api/side/keep'); note.textContent = t('side.kept'); } catch (e) { note.className = 'error'; note.textContent = e.message; }
+  };
+  const out = el('button', { textContent: t('side.tab') });
+  out.onclick = () => api('POST', '/api/side/tab').catch((e) => showError(e.message));
+  return [el('div', { className: 'about' }, el('strong', { textContent: google.term, title: google.term }), save, out, note), el('div', { id: 'slot' })];
+}
+
 function panel() {
-  const p = $('panel');
+  const parts = tab === 'google' ? googlePanel() : modelPanel();
+  $('panel').replaceChildren(grip, panelHead(), ...parts);
+  watch.disconnect();
+  if ($('slot')) watch.observe($('slot'));
   showPanel(open);
-  const title = el('h2', { textContent: t('panel.title') });
+}
+
+// Questions to the model: the place in the text with one conversation about it, and a question
+// box that is always at the bottom. Without a chosen place it is a list of conversations.
+let live = null; // the question being answered now
+function modelPanel() {
   const body = el('div', { className: 'body' });
   if (!sel) {
-    body.append(...art.notes.map(noteItem));
-    p.replaceChildren(grip, el('div', { className: 'head' }, title, foldButton()), body);
-    return;
+    body.append(...(art.notes.length ? art.notes.map(noteItem) : [el('p', { className: 'hint', textContent: t('panel.hintModel') })]));
+    return [body];
   }
-  const { block, quote } = sel, b = art.blocks[block], code = b.kind === 'code', short = quote && quote.length <= 80 && !code;
-  const back = el('button', { className: 'quiet', textContent: '‹ ' + t('panel.all') + ' · ' + art.notes.length });
-  back.onclick = () => { sel = null; marks(); panel(); };
+  const { block, quote } = sel, b = art.blocks[block], code = b.kind === 'code', short = isShort(sel);
+  if (art.notes.length) {
+    const back = el('button', { className: 'quiet back', textContent: '‹ ' + t('panel.all'), disabled: asking });
+    back.onclick = () => { sel = null; marks(); panel(); };
+    body.append(back);
+  }
 
   // The place in the text: a few lines, the rest on a click. The original is folded.
   const place = el('blockquote', { className: 'clamp', textContent: quote || wording(block) });
@@ -405,12 +479,12 @@ function panel() {
   if (short) body.append(ruleForm(block, quote));
   const here = art.notes.filter((n) => n.block === block);
   for (const n of here) if ((n.quote || '') === quote) body.append(...thread(n));
-  body.append(el('section', { id: 'live', hidden: true }));
+  if (live) body.append(live);
   if (!quote) body.append(...here.filter((n) => n.quote).map(noteItem));
 
   const quick = el('div', { className: 'row' });
-  if (short) {
-    const inside = el('button', { textContent: t(settings.explain === 'google' ? 'term.google' : 'panel.inText') });
+  if (short && settings.explain !== 'google') {
+    const inside = el('button', { textContent: t('panel.inText') });
     inside.onclick = () => openTerm(quote, holder(block));
     quick.append(inside);
   }
@@ -423,33 +497,31 @@ function panel() {
   const send = el('button', { className: 'primary', textContent: t('panel.ask'), disabled: asking });
   send.onclick = () => ask(box.value);
   box.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(box.value); } };
-  p.replaceChildren(grip, el('div', { className: 'head' }, art.notes.length ? back : title, foldButton()), body, el('div', { className: 'foot' }, quick, el('div', { className: 'send' }, box, send)));
+  return [body, el('div', { className: 'foot' }, quick, el('div', { className: 'send' }, box, send))];
 }
 
-// The edge of the panel can be dragged. In a narrow window the panel is at the bottom and its
-// height changes instead. A double click restores the usual size.
+// The edge of the panel can be dragged. A double click restores the usual width.
 const grip = el('div', { className: 'grip', tabIndex: 0, role: 'separator', title: t('panel.resize'), ariaLabel: t('panel.resize') });
-const sizeName = () => (narrow.matches ? 'panelHeight' : 'panelWidth');
+const setWidth = (px) => { if (px) document.documentElement.style.setProperty('--panel', px + 'px'); else document.documentElement.style.removeProperty('--panel'); };
 function resize(px) {
-  const root = document.documentElement;
-  if (px === null) { root.style.removeProperty('--' + sizeName()); keep(sizeName(), ''); return; }
-  const v = Math.round(narrow.matches ? Math.min(Math.max(px, 160), innerHeight - 160) : Math.min(Math.max(px, 280), innerWidth - 320));
-  root.style.setProperty('--' + sizeName(), v + 'px');
-  keep(sizeName(), v);
+  const v = px && Math.round(Math.max(Math.min(px, innerWidth - (narrow.matches ? 48 : 320)), 300));
+  setWidth(v);
+  keep('panelWidth', v || '');
+  place();
 }
-for (const k of ['panelWidth', 'panelHeight']) if (+recall(k)) document.documentElement.style.setProperty('--' + k, +recall(k) + 'px');
-const panelSize = () => { const r = $('panel').getBoundingClientRect(); return narrow.matches ? r.height : r.width; };
+setWidth(+recall('panelWidth'));
+const panelSize = () => $('panel').getBoundingClientRect().width;
 grip.onpointerdown = (e) => {
   if (e.button !== 0) return;
   e.preventDefault();
   grip.setPointerCapture(e.pointerId);
-  const size = panelSize(), from = narrow.matches ? e.clientY : e.clientX;
-  grip.onpointermove = (m) => steady(() => resize(size + from - (narrow.matches ? m.clientY : m.clientX)));
+  const size = panelSize(), from = e.clientX;
+  grip.onpointermove = (m) => steady(() => resize(size + from - m.clientX));
 };
 grip.onlostpointercapture = () => { grip.onpointermove = null; };
 grip.ondblclick = () => steady(() => resize(null));
 grip.onkeydown = (e) => {
-  const by = { ArrowLeft: 20, ArrowUp: 20, ArrowRight: -20, ArrowDown: -20 }[e.key];
+  const by = { ArrowLeft: 20, ArrowRight: -20 }[e.key];
   if (by) { e.preventDefault(); steady(() => resize(panelSize() + by)); }
 };
 
@@ -495,6 +567,8 @@ function choose(block, quote) {
   const here = art.notes.filter((n) => n.block === block);
   if (!quote && here.length === 1) quote = here[0].quote || '';
   sel = { block, quote };
+  tab = 'model';
+  remember(false);
   marks();
   panel();
   showPanel(true);
@@ -508,14 +582,12 @@ async function ask(text) {
   const at = sel;
   // Continue the last conversation about the same place.
   const same = art.notes.filter((n) => n.block === at.block && (n.quote || '') === at.quote).pop();
-  for (const b of $('panel').querySelectorAll('button:not(.fold)')) b.disabled = true;
-  const live = $('live');
+  live = el('section', { id: 'live' });
   const answer = el('div', { className: 'a waiting', textContent: t('panel.thinking') });
   live.replaceChildren(question(asked), answer);
-  live.hidden = false;
+  panel();
   live.style.minHeight = $('panel').querySelector('.body').clientHeight - 40 + 'px'; // room for the answer below the question
   live.scrollIntoView({ block: 'start' });
-  $('panel').querySelector('textarea').value = '';
   let got = '', note = null, error = '';
   try {
     await stream(path + '/ask', { note: same?.id || '', block: at.block, quote: at.quote, question: asked }, (ev) => {
@@ -527,16 +599,18 @@ async function ask(text) {
     if (!note && !error) error = t('panel.broken');
   } catch (e) { error = e.message; }
   asking = false;
+  live = null;
+  const top = $('panel').querySelector('.body')?.scrollTop || 0;
   if (note) {
     const i = art.notes.findIndex((n) => n.id === note.id);
     if (i >= 0) art.notes[i] = note; else art.notes.push(note);
-    const top = $('panel').querySelector('.body').scrollTop;
     marks();
     panel();
-    $('panel').querySelector('.body').scrollTop = top;
+    if (tab === 'model') $('panel').querySelector('.body').scrollTop = top;
   } else {
     panel();
-    $('panel').querySelector('textarea').value = asked;
+    const box = $('panel').querySelector('textarea');
+    if (box) box.value = asked;
     showError(error);
   }
 }
@@ -555,6 +629,8 @@ document.addEventListener('mouseup', (e) => {
     const from = quote ? s.getRangeAt(0).startContainer : e.target;
     const h = (from.nodeType === Node.TEXT_NODE ? from.parentElement : from).closest?.('[data-b]');
     // A plain click does not open the panel if nothing has been asked about this paragraph.
+    // Over the text the panel closes on a click beside it.
+    if (!quote && open && narrow.matches) { closePanel(); return; }
     if (h && (quote || open || h.classList.contains('noted'))) choose(+h.dataset.b, quote.slice(0, 4000));
   });
 });
@@ -577,7 +653,6 @@ $('start').onsubmit = (e) => {
   if (canContinue()) { choosing = false; translate([]); } else translateAll();
 };
 $('again').onclick = () => translateAll();
-$('redo').onclick = () => translateAll(art.lang);
 async function translateAll(lang = $('target').value) {
   showError('');
   if (translated(lang)) {
