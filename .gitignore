@@ -2,3 +2,4 @@ node_modules/
 dist/
 _to_delete/
 *.exe
+demo-img/

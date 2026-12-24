@@ -219,6 +219,13 @@ dialog .card > label { margin: 0; cursor: pointer; }
 .limit small { grid-column: 1 / -1; }
 .answer { font-size: 14px; min-height: 1.4em; margin: 6px 0 0; }
 @media (max-width: 640px) { .cards { grid-template-columns: 1fr; } }
+#setup { margin: 8px 0 24px; padding: 16px 18px; border: 1px solid var(--accent); border-radius: 8px; }
+#setup h2 { margin: 0; font-size: 1.15em; }
+#setup p { margin: 8px 0 0; }
+#setup > .row { margin-top: 14px; }
+.command { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.command code { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px; background: var(--mark); overflow-wrap: anywhere; user-select: all; }
+.command button { flex: none; padding: 4px 10px; font-size: 14px; }
 .badge { display: inline-block; padding: 0 8px; margin-right: 4px; border: 1px solid var(--line); border-radius: 9px; }
 .langs { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0; }
 .langs button { padding: 2px 11px; font-size: 14px; background: var(--mark); color: var(--accent); border-color: transparent; }

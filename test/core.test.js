@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const T = require('../src/text');
-const { TOOLS, createParser, cleanEnv } = require('../src/agent');
+const { registryPath, TOOLS, createParser, cleanEnv } = require('../src/agent');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -399,4 +399,10 @@ test('data from the folder of the old name moves completely and once', () => {
   fs.writeFileSync(path.join(from, 'articles/b.json'), '2');
   adoptOldData(from, to);
   assert.ok(!fs.existsSync(path.join(to, 'articles/b.json')));
+});
+
+test('PATH from the Windows registry', () => {
+  const out = '\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    %USERPROFILE%\\.local\\bin;C:\\Program Files\\X;;\r\n\r\n';
+  assert.deepEqual(registryPath(out, { UserProfile: 'C:\\Users\\me' }), ['C:\\Users\\me\\.local\\bin', 'C:\\Program Files\\X']);
+  assert.deepEqual(registryPath('ERROR'), []);
 });
