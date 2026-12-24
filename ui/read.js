@@ -347,16 +347,21 @@ function showPanel(on) {
   if (on !== open) steady(() => { open = on; document.querySelector('.cols').classList.toggle('with-panel', on); $('panel').hidden = !on; });
   $('notes').textContent = t('panel.title') + (art.notes.length ? ' · ' + art.notes.length : '');
   $('notes').setAttribute('aria-expanded', open);
+  $('notes').hidden = !art.notes.length && !open; // nothing has been asked yet, so there is nothing to open
 }
 
 function foldButton() {
   const b = el('button', { className: 'quiet', textContent: t('common.fold') });
-  b.onclick = () => { remember(true); showPanel(false); $('notes').focus(); };
+  b.onclick = () => {
+    if (art.notes.length) { remember(true); showPanel(false); $('notes').focus(); return; }
+    if (!asking) { sel = null; marks(); }
+    showPanel(false);
+  };
   return b;
 }
 
 $('panel').hidden = true;
-$('notes').onclick = () => { remember(open); showPanel(!open); };
+$('notes').onclick = () => { if (art.notes.length) remember(open); showPanel(!open); };
 // There is little room next to Google's answer: the panel opens there only on request.
 narrow.onchange = () => { if (art) showPanel(narrow.matches ? open && !!sel : open || (!!art.notes.length && !wasFolded())); };
 
@@ -365,7 +370,6 @@ function panel() {
   showPanel(open);
   if (!sel) {
     p.replaceChildren(el('div', { className: 'row spread' }, el('h2', { textContent: t('panel.title') }), foldButton()));
-    if (!art.notes.length) p.append(el('p', { className: 'hint', textContent: t('panel.hint') }));
     for (const n of art.notes) {
       const go = el('button', { className: 'link', textContent: n.quote || (holder(n.block)?.querySelector('.dst') || holder(n.block))?.textContent.slice(0, 110) || t('panel.fragment') });
       go.onclick = () => { choose(n.block, n.quote || ''); holder(n.block)?.scrollIntoView({ block: 'center' }); };
@@ -375,8 +379,8 @@ function panel() {
   }
   const b = art.blocks[sel.block];
   const back = el('button', { className: 'quiet', textContent: t('panel.all') });
-  back.onclick = () => { sel = null; marks(); panel(); if (!art.notes.length) showPanel(false); };
-  p.replaceChildren(el('div', { className: 'row spread' }, el('h2', { textContent: t(sel.quote ? 'panel.selected' : 'panel.fragment') }), el('div', { className: 'row' }, back, foldButton())));
+  back.onclick = () => { sel = null; marks(); panel(); };
+  p.replaceChildren(el('div', { className: 'row spread' }, el('h2', { textContent: t(sel.quote ? 'panel.selected' : 'panel.fragment') }), el('div', { className: 'row' }, ...(art.notes.length ? [back] : []), foldButton())));
   if (sel.quote) p.append(el('blockquote', { textContent: sel.quote }));
   if (b.kind !== 'code') {
     const again = el('button', { className: 'quiet', textContent: t('panel.retranslate'), disabled: art.running });
