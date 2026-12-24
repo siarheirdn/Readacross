@@ -15,9 +15,6 @@ const { t } = require('./i18n');
 const APP = 'app://readacross/';
 const BAR = 88; // tabs and address
 const GO = 44; // the translation strip below them
-const SIDE_HEAD = 42;
-const SIDE_GRIP = 6; // its left edge, which can be dragged
-const SIDE_FOLDED = 40; // width of the folded Google panel
 
 // Runs inside the web page, in a world isolated from its scripts.
 // If something is selected, takes only the selection.
@@ -39,7 +36,7 @@ class Browser {
     this.bar = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'toolbar-preload.js') } });
     this.win.contentView.addChildView(this.bar);
     this.win.on('resize', () => this.layout());
-    this.win.on('closed', () => { for (const v of [this.bar, this.overlay, this.side?.head, this.side?.view, ...this.tabs.map((x) => x.view)]) v?.webContents.close(); });
+    this.win.on('closed', () => { for (const v of [this.bar, this.overlay, this.side?.view, ...this.tabs.map((x) => x.view)]) v?.webContents.close(); });
     this.contextMenu(this.bar.webContents);
     this.bar.webContents.on('did-finish-load', () => this.state());
   }
@@ -49,7 +46,6 @@ class Browser {
     this.api = api;
     this.bar.webContents.loadURL(APP + 'toolbar.html');
     const saved = readJSON(this.sessionFile);
-    if (Number.isFinite(saved?.side)) this.sideWidth = saved.side;
     this.add({ kind: 'home' }, { activate: false });
     for (const s of saved?.tabs || []) {
       if (s.kind === 'web' && isWeb(s.url)) this.add({ kind: 'web', url: s.url, title: s.title }, { activate: false });
@@ -132,20 +128,21 @@ class Browser {
 
   layout() {
     const { width, height } = this.win.getContentBounds();
-    const top = BAR + (this.offer ? GO : 0);
+    // Our own pages share one zoom level, so the toolbar grows together with an article.
+    const top = Math.round((BAR + (this.offer ? GO : 0)) * (this.bar.webContents.getZoomFactor() || 1));
     const h = Math.max(0, height - top);
-    const folded = !!this.side?.folded;
-    const side = !this.side || this.side.tab !== this.active ? 0 : folded ? SIDE_FOLDED : Math.round(this.sideWidth ? Math.max(Math.min(this.sideWidth, width - 320), 320) : Math.min(Math.max(width * 0.42, 380), 640));
     this.bar.setBounds({ x: 0, y: 0, width, height: top });
     for (const x of this.tabs) {
-      x.view?.setBounds({ x: 0, y: top, width: x === this.active ? width - side : width, height: h });
+      x.view?.setBounds({ x: 0, y: top, width, height: h });
       x.view?.setVisible(x === this.active);
     }
     if (this.side) {
-      this.side.head.setBounds({ x: width - side, y: top, width: side, height: h });
-      this.side.view.setBounds({ x: width - side + SIDE_GRIP, y: top + SIDE_HEAD, width: Math.max(0, side - SIDE_GRIP), height: Math.max(0, h - SIDE_HEAD) });
-      this.side.head.setVisible(side > 0);
-      this.side.view.setVisible(side > 0 && !folded);
+      const { tab, rect, view } = this.side, zoom = tab.view?.webContents.getZoomFactor() || 1;
+      view.setVisible(tab === this.active && !!rect);
+      if (rect) {
+        const x = Math.round(rect.x * zoom), y = Math.round(rect.y * zoom);
+        view.setBounds({ x, y: top + y, width: Math.max(0, Math.min(Math.round(rect.width * zoom), width - x)), height: Math.max(0, Math.min(Math.round(rect.height * zoom), h - y)) });
+      }
     }
     this.overlay?.setBounds({ x: 0, y: 0, width, height });
   }
@@ -258,15 +255,16 @@ class Browser {
     this.state();
   }
 
-  // ---- explanations by Google in the side panel
+  // ---- explanations by Google. The page is shown over an empty place in the panel of the article,
+  // the article says where that place is.
   explain(term) {
     const tab = this.active, a = this.store.get(tab.article);
     if (!a || !term.trim()) return;
     if (!this.side) {
-      const head = new WebContentsView(), view = new WebContentsView({ webPreferences: { session: this.web } });
-      this.side = { head, view };
-      for (const v of [view, head]) this.win.contentView.addChildView(v, 0); // the strip is below: only its edge shows beside the page
-      head.webContents.loadURL(APP + 'side.html');
+      const view = new WebContentsView({ webPreferences: { session: this.web } });
+      this.side = { view };
+      view.setVisible(false);
+      this.win.contentView.addChildView(view);
       const p = view.webContents;
       // Sources from the answer open in a normal tab, the panel itself stays on Google.
       p.on('will-navigate', (e) => { if (!isGoogle(e.url)) { e.preventDefault(); this.openURL(e.url); } });
@@ -274,32 +272,24 @@ class Browser {
       p.on('did-fail-load', (_, code, text, url, main) => { if (main && code !== -3) this.warn(t('dialog.cantOpen'), `${url}\n${text}`); });
       this.contextMenu(p, null, true);
     }
-    Object.assign(this.side, { tab, term: term.trim(), lang: a.lang, folded: false });
+    if (this.side.tab && this.side.tab !== tab) { this.tell(this.side.tab, 'side'); this.side.rect = null; }
+    Object.assign(this.side, { tab, term: term.trim(), lang: a.lang });
     this.side.view.webContents.loadURL(googleURL(term.trim(), a.title, a.lang)).catch(() => {});
-    this.sideChanged();
   }
 
-  sideChanged() {
-    this.side.head.webContents.executeJavaScript("document.dispatchEvent(new CustomEvent('side'))").catch(() => {});
+  placeSide(article, rect) {
+    if (this.side?.tab.article !== article) return;
+    this.side.rect = rect && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(rect[k])) ? rect : null;
     this.layout();
-  }
-
-  foldSide() { if (this.side) { this.side.folded = !this.side.folded; this.sideChanged(); } }
-
-  // The width is remembered, null returns the usual one.
-  sizeSide(width) {
-    this.sideWidth = Number.isFinite(width) ? Math.round(width) : null;
-    this.layout();
-    clearTimeout(this.sizing);
-    this.sizing = setTimeout(() => this.saveSession(), 300); // not on every step of a drag
   }
 
   closeSide() {
     const s = this.side;
     if (!s) return;
     this.side = null;
-    for (const v of [s.head, s.view]) { this.win.contentView.removeChildView(v); v.webContents.close(); }
-    this.layout();
+    this.win.contentView.removeChildView(s.view);
+    s.view.webContents.close();
+    this.tell(s.tab, 'side');
   }
 
   // keepSelection puts into the dictionary what the user selected in the answer.
@@ -373,7 +363,7 @@ class Browser {
   }
 
   saveSession() {
-    if (this.ready) writeAtomic(this.sessionFile, JSON.stringify({ active: this.tabs.indexOf(this.active), side: this.sideWidth || undefined, tabs: this.tabs.map(({ kind, url: u, article, file, title }) => ({ kind, url: u, article, file, title })) }));
+    if (this.ready) writeAtomic(this.sessionFile, JSON.stringify({ active: this.tabs.indexOf(this.active), tabs: this.tabs.map(({ kind, url: u, article, file, title }) => ({ kind, url: u, article, file, title })) }));
   }
 
   // tell notifies our own page of an event: the data in it is only ours.
@@ -384,7 +374,7 @@ class Browser {
 
   tellAll(name, detail) { for (const x of this.tabs) this.tell(x, name, detail); }
 
-  reloadOwn() { for (const v of [this.bar, this.side?.head, ...this.tabs.filter((x) => x.kind === 'home' || x.kind === 'article').map((x) => x.view)]) v?.webContents.reload(); }
+  reloadOwn() { for (const v of [this.bar, ...this.tabs.filter((x) => x.kind === 'home' || x.kind === 'article').map((x) => x.view)]) v?.webContents.reload(); }
 
   articleGone(id) { for (const x of this.tabs.filter((y) => y.article === id)) { this.close(x.id); this.closed.pop(); } }
 
@@ -469,7 +459,7 @@ class Browser {
     });
   }
 
-  zoom(d) { const w = this.wc; w?.setZoomLevel(d ? Math.max(-3, Math.min(5, w.getZoomLevel() + d)) : 0); }
+  zoom(d) { const w = this.wc; w?.setZoomLevel(d ? Math.max(-3, Math.min(5, w.getZoomLevel() + d)) : 0); this.layout(); }
 
   focusAddress() { this.bar.webContents.focus(); this.bar.webContents.send('focus-address'); }
 
