@@ -1,5 +1,5 @@
 'use strict';
-// «Домик»: статьи, закладки, сохранённые файлы, история и группы.
+// The home page: articles, bookmarks, saved files, history and groups.
 let lib = { articles: [], bookmarks: [], files: [], history: [], groups: [] };
 let place = sessionStorage.getItem('place') || 'articles';
 const SECTIONS = { articles: 'article', bookmarks: 'bookmark', files: 'file', history: 'history' };
@@ -7,7 +7,7 @@ const attempt = (fn) => async (...a) => { showError(''); try { await fn(...a); }
 const day = (iso) => new Date(iso).toLocaleDateString(LOCALE.lang, { day: 'numeric', month: 'long' });
 const host = (url) => URL.parse(url)?.hostname || url;
 
-// Приводит разные вещи к одному виду, который и показывает список.
+// Brings different items to the one shape that the list shows.
 const shape = {
   article(a) {
     return { kind: 'article', ref: 'article:' + a.id, title: a.title, more: a.url, find: a.langs.map((x) => x.title).join(' '), badge: a.langs.length ? '' : t('list.notStarted'),
@@ -49,7 +49,7 @@ function row(x) {
     act.append(del);
   }
   const info = el('small', {}, x.badge ? el('span', { className: 'badge', textContent: x.badge }) : '', x.info.filter(Boolean).join(' · '));
-  // Кнопки готовых переводов: каждая открывает статью на своём языке.
+  // Buttons of finished translations: each opens the article in its language.
   const langs = el('div', { className: 'langs' }, ...(x.langs || []).map((y) => {
     const b = el('button', { textContent: y.name + (y.n < 100 ? ` ${y.n}%` : ''), title: y.title });
     if (y.tokens) b.append(el('small', { textContent: compact(y.tokens), title: t('tokens.total', { n: y.tokens.toLocaleString(LOCALE.lang) }) }));
@@ -72,7 +72,7 @@ function drawNav() {
   $('sections').replaceChildren(...Object.keys(SECTIONS).map((k) => entry(k, t('home.' + k), k === 'history' ? 0 : lib[k].length)));
   $('groupList').replaceChildren(...lib.groups.map((g) => {
     const li = entry('group:' + g.id, g.name, itemsOf(g).length);
-    // Вещь из списка можно перетащить на группу мышью.
+    // An item can be dragged from the list onto a group.
     li.ondragover = (e) => { if (e.dataTransfer.types.includes('text/x-ref')) { e.preventDefault(); li.classList.add('over'); } };
     li.ondragleave = () => li.classList.remove('over');
     li.ondrop = attempt(async (e) => {

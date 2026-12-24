@@ -12,10 +12,10 @@ class Translator {
 
   stop(id) { this.runs.get(id)?.abort(); }
 
-  // start переводит в фоне указанные фрагменты, а без списка всё, что осталось.
+  // start translates the given fragments in the background, or everything that is left.
   start(a, ids = []) {
     if (this.runs.has(a.id)) throw new Error(t('error.running'));
-    for (const i of ids) delete a.blocks[i].skip; // попросили сами: переводим
+    for (const i of ids) delete a.blocks[i].skip; // asked for explicitly: translate
     const asked = ids.length > 0;
     if (!asked) ids = T.pending(a.blocks);
     a.error = '';
@@ -41,7 +41,7 @@ class Translator {
     ctl.onUsage = (u) => { for (const k of ['read', 'cached', 'wrote']) tokens[k] += u[k]; if (u.rough) tokens.rough = true; };
     const rules = (system) => T.withRules(system, this.store.dict(a.lang), text);
     if (!a.guide) {
-      // Куски переводятся отдельными запросами, поэтому о терминах договариваемся заранее.
+      // Parts are translated by separate requests, so agree on the terms in advance.
       const answer = (await this.agent.run({ kind: 'study', system: rules(prompts.guide(a.lang, this.store.settings)), prompt: T.guidePrompt(a), signal, onUsage: (u) => { ctl.onUsage(u); tokens.study = (tokens.study || 0) + u.read + u.wrote; } })).text.trim();
       const { guide, skip } = T.takeSkip(answer, a.blocks);
       a.guide = guide;
@@ -50,7 +50,7 @@ class Translator {
       this.store.save(a);
     }
     const chunks = T.splitChunks(a.blocks, ids, this.store.settings.chunk);
-    // По очереди: следующий кусок видит конец готового перевода, а одинаковое начало берётся из кэша.
+    // One by one: the next part sees the end of the finished translation, and the shared beginning is cached.
     const system = T.withGuide(rules(prompts.translate(a.lang, this.store.settings)), a);
     for (const part of chunks) {
       if (signal.aborted) return;
@@ -61,7 +61,7 @@ class Translator {
 
   async chunk(a, ids, system, { signal, onUsage }) {
     let left = new Set(ids);
-    // Вторая попытка нужна, если модель пропустила какой-то фрагмент или ответила не на том языке.
+    // The second attempt is for skipped fragments and answers in the wrong language.
     for (let attempt = 0; attempt < 2 && left.size; attempt++) {
       const take = (parts) => {
         let fresh = false;
@@ -78,7 +78,7 @@ class Translator {
     for (const i of left) a.blocks[i].error = 'skipped';
   }
 
-  // Редактор перечитывает готовый кусок и присылает только исправленные фрагменты.
+  // The editor rereads a finished part and returns only the corrected fragments.
   async edit(a, ids, system, { signal, onUsage }) {
     ids = ids.filter((i) => a.blocks[i].dst);
     if (!ids.length) return;

@@ -1,6 +1,6 @@
 'use strict';
-// Окно мини-браузера: вкладки, панель и всплывающее окошко групп. Сайты живут в
-// отдельной сессии без доступа к программе, свои страницы открываются по app://.
+// The mini-browser window: tabs, toolbar and overlays. Web sites live in a separate
+// session with no access to the program, our own pages open over app://.
 const { BaseWindow, WebContentsView, Menu, app, clipboard, dialog, nativeTheme } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -13,13 +13,13 @@ const { plainText, termKey } = require('./text');
 const { t } = require('./i18n');
 
 const APP = 'app://readacross/';
-const BAR = 88; // вкладки и адрес
-const GO = 44; // полоска перевода под ними
+const BAR = 88; // tabs and address
+const GO = 44; // the translation strip below them
 const SIDE_HEAD = 42;
-const SIDE_FOLDED = 40; // ширина свёрнутой панели Google
+const SIDE_FOLDED = 40; // width of the folded Google panel
 
-// Выполняется внутри веб-страницы в отдельном от её скриптов окружении.
-// Если что-то выделено, берёт только выделенное.
+// Runs inside the web page, in a world isolated from its scripts.
+// If something is selected, takes only the selection.
 function snapshot() {
   const s = getSelection();
   if (s.toString().trim().length > 200) {
@@ -43,7 +43,7 @@ class Browser {
     this.bar.webContents.on('did-finish-load', () => this.state());
   }
 
-  // open восстанавливает вкладки прошлого раза. Страницы грузятся, только когда на них перейдут.
+  // open restores the tabs of the last session. Pages load only when switched to.
   open(api) {
     this.api = api;
     this.bar.webContents.loadURL(APP + 'toolbar.html');
@@ -64,7 +64,7 @@ class Browser {
 
   get wc() { return this.active?.view?.webContents; }
 
-  // ---- вкладки
+  // ---- tabs
   add(tab, { activate = true, after } = {}) {
     tab = { title: '', icon: '', ...tab, id: this.nextID++, view: null };
     const i = after ? this.tabs.indexOf(after) + 1 : this.tabs.length;
@@ -86,7 +86,7 @@ class Browser {
 
   close(id) {
     const i = this.tabs.findIndex((x) => x.id === id);
-    if (i < 1) return; // домик не закрывается
+    if (i < 1) return; // the home tab cannot be closed
     const [tab] = this.tabs.splice(i, 1);
     if (tab.url || tab.article || tab.file) this.closed.push({ kind: tab.kind, url: tab.url, article: tab.article, file: tab.file, title: tab.title });
     this.drop(tab);
@@ -108,7 +108,7 @@ class Browser {
     tab.view = null;
   }
 
-  // load создаёт страницу вкладки, если её ещё нет.
+  // load creates the page of a tab if it does not exist yet.
   load(tab) {
     if (tab.view) return;
     const web = tab.kind === 'web' || tab.kind === 'file';
@@ -116,16 +116,16 @@ class Browser {
     if (tab.kind === 'home') url = APP + 'index.html';
     if (tab.kind === 'article') url = tab.inbox ? `${APP}import.html?inbox=${tab.inbox}` : `${APP}read.html?id=${tab.article}`;
     if (tab.kind === 'file') url = pathToFileURL(this.library.files.find((f) => f.id === tab.file)?.path || '').href;
-    if (!url) return; // новая пустая вкладка ждёт адреса
+    if (!url) return; // a new empty tab is waiting for an address
     tab.view = new WebContentsView(web ? { webPreferences: { session: this.web } } : {});
     this.win.contentView.addChildView(tab.view, 0);
     if (web) this.watchWeb(tab); else this.watchApp(tab);
     this.contextMenu(tab.view.webContents, tab);
-    tab.view.webContents.loadURL(url).catch(() => {}); // об ошибке скажет did-fail-load
+    tab.view.webContents.loadURL(url).catch(() => {}); // did-fail-load reports the error
   }
 
-  // Перевод предлагаем, только когда есть что переводить: открыта страница или в строке набран её адрес.
-  // На статье язык выбирают в ней самой.
+  // Offer translation only when there is something to translate: a page is open or its address is typed.
+  // For an article the language is chosen in the article itself.
   canOffer(url) { return !!this.active && this.active.kind !== 'article' && (this.typed || (this.active.kind === 'web' && isWeb(url))); }
 
   layout() {
@@ -148,7 +148,7 @@ class Browser {
     this.overlay?.setBounds({ x: 0, y: 0, width, height });
   }
 
-  // ---- что открыть
+  // ---- what to open
   openURL(url, { background = false, after = this.active, title = url } = {}) {
     if (!isWeb(url)) return null;
     return this.add({ kind: 'web', url, title }, { activate: !background, after: after === this.home ? undefined : after });
@@ -171,7 +171,7 @@ class Browser {
     if (page) this.home.view.webContents.loadURL(APP + page).catch(() => {});
   }
 
-  // Введённый адрес открывается в той же вкладке, если это сайт, иначе в новой.
+  // A typed address opens in the same tab if it is a web site, otherwise in a new one.
   go(text) {
     const url = toURL(text), tab = this.active;
     if (!url) return null;
@@ -182,7 +182,7 @@ class Browser {
     return tab;
   }
 
-  // ---- подготовка к переводу
+  // ---- preparing for translation
   prepare(text) {
     const url = toURL(text), tab = this.active;
     if (!url || this.busy) return;
@@ -191,7 +191,7 @@ class Browser {
       if (tab.view.webContents.isLoadingMainFrame()) { tab.prepare = true; this.state(); } else this.grab(tab);
       return;
     }
-    // Страница нужна только ради статьи, поэтому потом статья займёт её же вкладку.
+    // The page is needed only for the article, so the article will take over its tab.
     const next = this.go(url);
     next.prepare = 'replace';
     this.state();
@@ -214,8 +214,8 @@ class Browser {
     this.state();
   }
 
-  // ---- закладки, группы, сохранение, печать
-  // itemOf описывает вкладку так, как её понимает библиотека.
+  // ---- bookmarks, groups, saving, printing
+  // itemOf describes a tab the way the library understands it.
   itemOf(tab = this.active) {
     if (tab.kind === 'article' && tab.article) return { ref: 'article:' + tab.article, title: tab.title };
     if (tab.kind === 'file') return { ref: 'file:' + tab.file, title: tab.title };
@@ -236,7 +236,7 @@ class Browser {
 
   pickGroups() { if (this.itemOf()) this.openOverlay('pick.html'); }
 
-  // openOverlay показывает своё окошко поверх всего окна.
+  // openOverlay shows our own dialog on top of the whole window.
   openOverlay(page) {
     if (this.overlay) return;
     this.overlay = new WebContentsView();
@@ -256,7 +256,7 @@ class Browser {
     this.state();
   }
 
-  // ---- пояснения от Google в боковой панели
+  // ---- explanations by Google in the side panel
   explain(term) {
     const tab = this.active, a = this.store.get(tab.article);
     if (!a || !term.trim()) return;
@@ -266,7 +266,7 @@ class Browser {
       for (const v of [head, view]) this.win.contentView.addChildView(v, 0);
       head.webContents.loadURL(APP + 'side.html');
       const p = view.webContents;
-      // Источники из ответа открываются обычной вкладкой, а сама панель остаётся на Google.
+      // Sources from the answer open in a normal tab, the panel itself stays on Google.
       p.on('will-navigate', (e) => { if (!isGoogle(e.url)) { e.preventDefault(); this.openURL(e.url); } });
       p.setWindowOpenHandler(({ url, disposition }) => { this.openURL(url, { background: disposition === 'background-tab' }); return { action: 'deny' }; });
       p.on('did-fail-load', (_, code, text, url, main) => { if (main && code !== -3) this.warn(t('dialog.cantOpen'), `${url}\n${text}`); });
@@ -292,7 +292,7 @@ class Browser {
     this.layout();
   }
 
-  // keepSelection кладёт в словарь то, что человек сам выделил в ответе.
+  // keepSelection puts into the dictionary what the user selected in the answer.
   async keepSelection() {
     const s = this.side;
     const text = String(await s.view.webContents.executeJavaScriptInIsolatedWorld(999, [{ code: 'getSelection().toString()' }]) || '').trim().slice(0, 6000);
@@ -324,7 +324,7 @@ class Browser {
     } catch (e) { this.warn(t('dialog.cantSave'), e.message); }
   }
 
-  // withImages вкладывает картинки в файл, чтобы он открывался и без интернета.
+  // withImages embeds images into the file so that it opens offline.
   async withImages(html) {
     const found = [...new Set([...html.matchAll(/<img src="(https?:[^"]+)"/g)].map((m) => m[1]))].slice(0, 80);
     const got = new Map(await Promise.all(found.map(async (src) => {
@@ -334,7 +334,7 @@ class Browser {
         if (!r.ok || !type.startsWith('image/')) return [src, src];
         const data = Buffer.from(await r.arrayBuffer());
         return [src, data.length > 10 << 20 ? src : `data:${type.split(';')[0]};base64,${data.toString('base64')}`];
-      } catch { return [src, src]; } // останется ссылка на сайт
+      } catch { return [src, src]; } // a link to the site remains
     })));
     return html.replace(/<img src="(https?:[^"]+)"/g, (m, src) => `<img src="${got.get(src) || src}"`);
   }
@@ -344,7 +344,7 @@ class Browser {
     this.wc.print({ printBackground: true }, (ok, why) => { if (!ok && !/cancel/i.test(why)) this.warn(t('dialog.cantPrint'), why); });
   }
 
-  // ---- связь с панелью и своими страницами
+  // ---- talking to the toolbar and our own pages
   state() {
     if (!this.bar || this.bar.webContents.isDestroyed()) return;
     const tab = this.active, wc = this.wc, h = wc?.navigationHistory;
@@ -362,7 +362,7 @@ class Browser {
     if (this.ready) writeAtomic(this.sessionFile, JSON.stringify({ active: this.tabs.indexOf(tab), tabs: this.tabs.map(({ kind, url: u, article, file, title }) => ({ kind, url: u, article, file, title })) }));
   }
 
-  // tell сообщает своей странице о событии: данные в нём только наши.
+  // tell notifies our own page of an event: the data in it is only ours.
   tell(tab, name, detail = null) {
     if (tab.kind === 'web' || tab.kind === 'file') return;
     tab.view?.webContents.executeJavaScript(`document.dispatchEvent(new CustomEvent(${JSON.stringify(name)}, { detail: ${JSON.stringify(detail)} }))`).catch(() => {});
@@ -390,7 +390,7 @@ class Browser {
     p.on('page-favicon-updated', (_, icons) => { tab.icon = icons.find(isWeb) || ''; state(); });
     p.on('did-finish-load', () => {
       if (!tab.prepare) return;
-      // Многие сайты дорисовывают текст скриптами уже после загрузки.
+      // Many sites draw the text with scripts after loading.
       setTimeout(() => {
         if (!tab.prepare || !tab.view || p.isDestroyed() || p.isLoadingMainFrame()) return;
         const replace = tab.prepare === 'replace';
@@ -399,7 +399,7 @@ class Browser {
       }, 1200);
     });
     p.on('did-fail-load', (_, code, text, url, main) => {
-      if (!main || code === -3) return; // -3: загрузку прервал сам пользователь или переход
+      if (!main || code === -3) return; // -3: loading was interrupted by the user or by navigation
       tab.prepare = false;
       this.state();
       this.warn(t('dialog.cantOpen'), `${url}\n${text}`);
@@ -422,7 +422,7 @@ class Browser {
     r.on('page-title-updated', (_, title) => { if (tab.kind === 'article' && title !== 'Readacross') tab.title = title; this.state(); });
     r.on('will-navigate', (e) => {
       if (!e.url.startsWith(APP)) { e.preventDefault(); return; }
-      // Со страницы статьи на главную и в словарь ведёт вкладка «Домик».
+      // The home tab leads from an article to the home page and the dictionary.
       const page = e.url.slice(APP.length);
       if (tab.kind === 'article' && /^(index|terms)\.html/.test(page)) { e.preventDefault(); this.showHome(page); }
     });
@@ -486,7 +486,7 @@ class Browser {
     ]);
   }
 
-  // Команды панели. Их список и есть всё, что панель может попросить.
+  // Toolbar commands. This list is everything the toolbar can ask for.
   actions = {
     open: (text) => this.go(text),
     prepare: (text) => this.prepare(text),

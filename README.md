@@ -1,71 +1,81 @@
 # Readacross
 
-Мини-браузер, который переводит статьи на любую тему на выбранный язык, отмечает термины и поясняет их прямо в тексте. Работает через Claude Code или Codex и их подписки, ключ API не нужен.
+A mini-browser that translates articles on any subject into the language you choose, marks the terms and explains them right in the text. It works through Claude Code or Codex and their subscriptions, no API key is needed.
 
-## Запуск на Windows
+## Download
 
-Открой `Readacross.exe`. Это один файл, установка не нужна, его можно положить куда угодно. При запуске он несколько секунд распаковывается. Файл не подписан, поэтому Windows может предупредить: «Подробнее», затем «Выполнить в любом случае».
+Builds are on the [releases page](https://github.com/siarheirdn/Readacross/releases). They are not signed, so the system warns you on the first start.
 
-На компьютере должен быть Claude Code или Codex с выполненным входом. Проверить можно в настройках кнопкой «Проверить».
+- **Windows:** `Readacross.exe` is a single file, nothing to install. It unpacks for a few seconds on every start. If Windows shows a warning, press "More info", then "Run anyway".
+- **macOS:** `Readacross-arm64.dmg` for Apple silicon, `Readacross-x64.dmg` for Intel. Drag the app to Applications. If macOS refuses to open it, run `xattr -dr com.apple.quarantine /Applications/Readacross.app`.
+- **Linux:** make `Readacross.AppImage` executable and run it.
 
-## Как пользоваться
+The computer needs Claude Code or Codex, signed in. The settings show whether they are ready.
 
-1. В строке наверху вставь адрес статьи, в полоске под ней выбери язык и нажми «К переводу». Статья откроется в оригинале.
-2. Нажми «Перевести статью». До этого к модели не уходит ни одного запроса.
-3. Если сайт требует входа, открой страницу клавишей Enter, войди и нажми «К переводу». Если выделить часть страницы (от 200 знаков), возьмётся только она.
+## How to use
 
-- Вкладки: каждая страница и статья открывается в своей. Первая вкладка, «Домик», закреплена. При следующем запуске вкладки вернутся.
-- «Домик»: статьи, закладки, сохранённые файлы, история и группы. В группу можно положить что угодно из этого, одна вещь может быть в нескольких группах. Клади кнопкой «В группу» или перетаскивай мышью.
-- Кнопки на панели: закладка, положить в группу, сохранить на диск, распечатать. Статья сохраняется одним файлом с картинками и пояснениями или в PDF, сайт целиком в MHTML или в PDF.
-- Термины выделены цветом с пунктиром. Модель решает о каждом отдельно: переводит, если перевод понятен и не сбивает с толку, иначе оставляет оригинал. Наведи на переведённый термин, и увидишь оригинал; в сохранённом файле и на печати он стоит в скобках при первом упоминании. В настройках можно запретить переводить термины совсем или переписать правила для модели под себя, они общие для всех языков перевода. Нажми на термин, и справа откроется ответ ИИ из поиска Google. Подписка при этом не тратится, а Google получает термин и название статьи.
-- Выдели в ответе нужное и нажми «В словарь»: дальше это пояснение будет открываться прямо в тексте любой статьи. В настройках можно вернуть пояснения от модели из подписки.
-- Над статьёй переключатель «Перевод», «Оригинал», «Вместе». «Вместе» ставит оригинал слева, а перевод справа: наведи на предложение, и подсветится его пара в соседней колонке.
-- Панель «Пояснения» появляется, когда выделишь текст или в статье уже есть ответы, и сворачивается. Панель Google тоже сворачивается.
-- Меню, комментарии, подписки и ссылки на другие статьи не переводятся. Что программа не отрезала сразу, она оставит в оригинале с кнопкой «Перевести». Если нужны именно комментарии, выдели их на сайте и нажми «К переводу».
-- Кнопка с направлением перевода («Английский → Русский») открывает меню, где можно сменить язык и перевести заново. Переводы на разные языки хранятся рядом, переключение между ними модель не тратит. На «Домике» у статьи оригинальное название и кнопки всех её переводов.
-- «Перевести заново» на панели и в меню сначала спрашивает «Да» или «Нет». В меню напротив каждого готового языка указано, сколько токенов ушло на этот перевод. На «Домике» внизу виден расход всей программы: за сегодня, за 7 дней и всего.
-- Внизу во время перевода видно, сколько абзацев готово и сколько потрачено токенов. Наведи на число, и увидишь подробности.
-- Шестерёнка открывает настройки. «Оригинал на сайте» стоит над статьёй, «Словарь» на «Домике» внизу слева.
-- Выдели слово, чтобы получить пояснение, задать вопрос или запомнить: «Это термин, не переводить». Словарь общий для всех статей, но свой для каждого языка перевода.
+1. Paste the address of an article at the top, choose the language in the strip below and press "To translation". The article opens in the original.
+2. Press "Translate the article". Until then nothing is sent to the model.
+3. If the site needs signing in, open the page with Enter, sign in and press "To translation". If part of the page is selected (200 characters or more), only that part is taken.
 
-## Настройки
+- **Tabs.** Every page and article opens in its own tab. The first one, the home page, is pinned. Tabs come back on the next start.
+- **Home page.** Articles, bookmarks, saved files, history and groups. One item can be in several groups: use the button or drag it.
+- **Translation.** The first menu above an article changes the language. Translations into different languages are kept side by side, and switching between them costs nothing. "Translate again" asks first, because it uses your subscription limit.
+- **Side by side.** The original is on the left, the translation on the right. Point at a sentence and its pair lights up.
+- **Terms** are coloured and underlined with dots. Point at a translated term to see the original. Click it and Google's AI search answers in a side panel: this does not use your subscription, and Google receives the term and the article title. The settings can switch explanations to the model from your subscription.
+- **Dictionary.** Select a word to get an explanation, ask a question or remember how to write it. The dictionary is shared by all articles but separate for each target language.
+- **What is not the article,** such as menus and comments, stays in the original with a "Translate" button.
+- **Saving.** An article is saved as one HTML file with images and explanations, or as PDF. A web page is saved as MHTML or PDF.
+- **Tokens.** The menu shows how many tokens each translation took, the home page shows the total for today, for 7 days and overall.
 
-Настройки разбиты на группы: подписки, перевод, правила, пояснения, интерфейс.
+Shortcuts: Ctrl+T new tab, Ctrl+W close, Ctrl+Shift+T reopen, Ctrl+Tab next tab, Ctrl+L address, Ctrl+D bookmark, Ctrl+G add to a group, Ctrl+S save, Ctrl+P print, Ctrl+R reload, Ctrl+plus and Ctrl+minus zoom, F12 developer tools. On a Mac use Cmd instead of Ctrl.
 
-- «Подписки»: видно, выполнен ли вход, тариф и остаток лимита. Эта проверка лимит не тратит. «Пробный запрос» отправляет модели одно слово и показывает, что подписка действительно отвечает.
-- По умолчанию переводит, составляет список терминов и проверяет перевод средняя модель (у Claude sonnet, у Codex новейшая sol), а отвечает на вопросы самая дешёвая (haiku или новейшая luna). Модели можно выбрать самому, в том числе точную версию.
-- Для каждого шага (перевод, список терминов, проверка, пояснения) отдельно выбираются модель и тщательность. Там же размер куска и правила для модели. «Вернуть рекомендуемые» сбрасывает параметры группы «Перевод».
-- «Проверять перевод редактором»: после каждого куска модель сверяет перевод с оригиналом и исправляет неудачные фразы. Без этого перевод тратит примерно вдвое меньше лимита.
-- Язык интерфейса: английский, испанский, французский, русский или свой файл.
+## How a translation is made
 
-## Свой язык интерфейса
+1. The model reads the whole article once and writes a guide: the subject, what matters most, and how to write each term.
+2. The article is translated in parts. Every part gets the same guide and the end of the previous part.
+3. An editor pass compares each part with the original and corrects distortions and clumsy phrases. It can be switched off, which roughly halves the usage.
 
-В настройках нажми «Сохранить образец», переведи значения в файле, впиши `_name` (название языка) и `_code` (например, `de`), затем нажми «Добавить язык из файла». Слова в фигурных скобках, например `{n}`, оставь как есть. Чего не хватает, будет показано по-английски.
+By default these steps use the mid-range model (Claude Sonnet, or the newest Sol in Codex), and questions use the cheapest one. The model, its thoroughness, the part size and the rules can be changed for each step in the settings.
 
-Клавиши: Ctrl+T новая вкладка, Ctrl+W закрыть, Ctrl+Shift+T вернуть закрытую, Ctrl+Tab следующая, Ctrl+L адрес, Ctrl+D закладка, Ctrl+G в группу, Ctrl+S сохранить, Ctrl+P распечатать, Ctrl+R обновить, Ctrl+плюс и Ctrl+минус размер, F12 инструменты разработчика. На Mac вместо Ctrl клавиша Cmd.
+## Interface languages
 
-## Для разработки
+English, Spanish, French, Russian, or your own file. In the settings press "Save a template", translate the values, fill in `_name` (the language name) and `_code` (for example `de`), then press "Add a language from a file". Keep words in braces, such as `{n}`, as they are. Missing lines are shown in English.
+
+## Development
+
+Node.js 22.12 or newer is needed.
 
     npm install
-    npm start        запустить из исходников
-    npm test         проверить
-    npm run dist     собрать приложение для системы, на которой запущено
+    npm start          run from source
+    npm test           run the tests
+    npm run dist       build for the current system
+    npm run smoke      start the build and check that it opens
 
-Нужен Node.js 22.12 или новее.
+- `src/prompts.js`: instructions for the model. The rules that users can edit are in `locales/`, keys `model.*`.
+- `src/agent.js`: runs Claude Code and Codex. `src/translate.js`: translates in parts. `src/api.js`: explanations and questions.
+- `src/browser.js`: window, tabs, menu, saving and printing. `src/library.js`: groups, bookmarks, files, history.
+- `ui/`: the pages of the program. `ui/readability.js` is Mozilla Readability 0.6.0 (Apache 2.0).
+- `locales/`: interface languages. `src/languages.js`: target languages.
 
-## Где что лежит
+Every push to `main` is tested and built for Windows, macOS and Linux. To make a release, set the version in `package.json`, commit, then push a tag with the same number:
 
-- `src/prompts.js`: указания для модели, их можно править. Там же тонкости отдельных языков.
-- `locales/`: языки интерфейса, `src/languages.js`: языки перевода.
-- `src/agent.js`: запуск Claude Code и Codex. `src/translate.js`: перевод кусками. `src/api.js`: пояснения и вопросы.
-- `src/browser.js`: окно, вкладки, меню, сохранение и печать. `src/library.js`: группы, закладки, файлы, история.
-- `src/google.js`: вопрос к Google.
-- `ui/`: читалка и панель. `ui/readability.js`: Mozilla Readability 0.6.0 (Apache 2.0).
-- Переводы: `%APPDATA%\Readacross`, на Mac `~/Library/Application Support/Readacross`, на Linux `~/.config/Readacross`. Раньше программа называлась Conclusion AI: при первом запуске её данные копируются сюда, старая папка остаётся на месте.
+    git tag v0.14.1
+    git push origin v0.14.1
 
-## Безопасность
+GitHub builds the program and prepares a draft release with the files. Check it and press "Publish release".
 
-- Локального сервера и открытых портов нет.
-- Сайты открываются в отдельной сессии и доступа к программе не имеют.
-- Команды и чтение файлов у модели отключены. Для терминов разрешён только поиск в интернете. Ссылки показываются, если их вернул поиск, а если программа этого не сообщает, то если страница действительно открывается.
-- `ANTHROPIC_*`, `CLAUDE_CODE_USE_*`, `OPENAI_*` и `CODEX_API_KEY` убираются из окружения, чтобы случайно не платить за API или облако.
+## Where the data is
+
+- Windows: `%APPDATA%\Readacross`
+- macOS: `~/Library/Application Support/Readacross`
+- Linux: `~/.config/Readacross`
+
+The program used to be called Conclusion AI. On the first start its data is copied here, the old folder is left alone.
+
+## Security
+
+- There is no local server and no open ports.
+- Web sites open in a separate session and have no access to the program.
+- The model cannot run commands or read files. For term explanations it may only search the web. Links are shown if the search returned them or, when the program does not report that, if the page really opens.
+- `ANTHROPIC_*`, `CLAUDE_CODE_USE_*`, `OPENAI_*` and `CODEX_API_KEY` are removed from the environment, so that you do not pay for an API or a cloud by accident.

@@ -1,15 +1,16 @@
 {
   "name": "readacross",
   "productName": "Readacross",
-  "version": "0.14.0",
-  "description": "Мини-браузер, который переводит статьи и поясняет термины через подписку Claude",
+  "version": "0.14.1",
+  "description": "A mini-browser that translates articles and explains terms through a Claude Code or Codex subscription",
   "author": "Siarhei",
   "private": true,
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
     "test": "node --test",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "smoke": "node scripts/smoke.js"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -46,9 +47,18 @@
     },
     "mac": {
       "target": [
-        "dmg"
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
       ],
-      "category": "public.app-category.productivity"
+      "category": "public.app-category.productivity",
+      "artifactName": "Readacross-${arch}.${ext}",
+      "identity": "-",
+      "hardenedRuntime": false
     },
     "linux": {
       "target": [
@@ -62,5 +72,10 @@
       "artifactName": "Readacross.${ext}",
       "splashImage": "build/splash.bmp"
     }
+  },
+  "homepage": "https://github.com/siarheirdn/Readacross",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/siarheirdn/Readacross.git"
   }
 }

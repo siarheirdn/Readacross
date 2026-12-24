@@ -1,7 +1,7 @@
 'use strict';
-// Домашняя библиотека: группы, закладки, сохранённые файлы и история посещений.
-// Группа хранит ссылки вида «article:ID», «bookmark:ID» или «file:ID», поэтому одна
-// и та же вещь может лежать в нескольких группах.
+// The home library: groups, bookmarks, saved files and browsing history.
+// A group stores references such as "article:ID", "bookmark:ID" or "file:ID", so the same
+// item can be in several groups.
 const fs = require('node:fs');
 const path = require('node:path');
 const { newID, readJSON, writeAtomic } = require('./store');
@@ -26,7 +26,7 @@ class Library {
     return { groups: this.groups, bookmarks: this.bookmarks, history: this.history, files: this.files.map((f) => ({ ...f, missing: !fs.existsSync(f.path) })) };
   }
 
-  // ---- закладки и файлы
+  // ---- bookmarks and files
   bookmarkOf(url) { return this.bookmarks.find((b) => b.url === url); }
 
   addBookmark(url, title) {
@@ -48,7 +48,7 @@ class Library {
     return f;
   }
 
-  // Удаляет запись и её место в группах. Сам файл на диске не трогаем.
+  // Removes the entry and its place in groups. The file on disk is not touched.
   remove(kind, id) {
     if (kind === 'bookmark') this.bookmarks = this.bookmarks.filter((b) => b.id !== id);
     if (kind === 'file') this.files = this.files.filter((f) => f.id !== id);
@@ -56,7 +56,7 @@ class Library {
     this.save();
   }
 
-  // ---- группы
+  // ---- groups
   addGroup(name) {
     name = String(name || '').trim().slice(0, 80);
     if (!name) return null;
@@ -75,7 +75,7 @@ class Library {
 
   groupsOf(ref) { return this.groups.filter((g) => g.items.includes(ref)).map((g) => g.id); }
 
-  // assign оставляет ссылку ровно в указанных группах.
+  // assign leaves the reference in exactly the given groups.
   assign(ref, ids) {
     for (const g of this.groups) {
       const has = g.items.includes(ref), want = ids.includes(g.id);
@@ -85,10 +85,10 @@ class Library {
     this.save();
   }
 
-  // ---- история
+  // ---- history
   visit(url, title) {
     if (!isWeb(url)) return;
-    // Повторный заход в тот же день поднимает запись наверх, а не плодит новую.
+    // Another visit on the same day moves the entry to the top instead of adding a new one.
     const day = new Date().toDateString();
     const i = this.history.findIndex((h) => h.url === url && new Date(h.at).toDateString() === day);
     const old = i >= 0 ? this.history.splice(i, 1)[0] : null;

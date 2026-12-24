@@ -2,12 +2,12 @@
 const id = new URLSearchParams(location.search).get('id');
 const path = '/api/articles/' + encodeURIComponent(id);
 let art = null;
-let base = {}; // общий словарь
+let base = {}; // the shared dictionary
 let settings = null;
-let choosing = false; // открыта полоска выбора языка для нового перевода
-let sel = null; // выбранный фрагмент: {block, quote}
+let choosing = false; // the language menu for a new translation is open
+let sel = null; // the selected fragment: {block, quote}
 let asking = false;
-const shown = []; // что уже нарисовано, чтобы не трогать текст без причины
+const shown = []; // what is already drawn, so that the text is not redrawn without need
 
 const holder = (i) => $('text').querySelector(`[data-b="${i}"]`);
 
@@ -21,7 +21,7 @@ function fill() {
     if (b.kind === 'code') { h.textContent = b.src; return; }
     h.classList.toggle('waiting', !b.dst && !b.skip && art.running);
     const kids = [];
-    // Оригинал первым: в режиме «Вместе» он слева.
+    // The original comes first: side by side it is on the left.
     if (!b.dst || b.dst !== b.src) kids.push(el('span', { className: b.dst ? 'src' : 'src only' }, renderInline(b.src, b.links)));
     if (b.dst) kids.push(el('span', { className: 'dst' }, markRules(renderInline(b.dst, b.links))));
     if (b.error) kids.push(el('small', { className: 'error', textContent: t('read.skipped') }));
@@ -30,7 +30,7 @@ function fill() {
   skipNotes();
 }
 
-// Меню, комментарии и прочее не из статьи остаются в оригинале. Перевести их можно по кнопке.
+// Menus, comments and other parts outside the article stay in the original. A button translates them.
 function skipNotes() {
   for (const x of $('text').querySelectorAll('.skipnote')) x.remove();
   let run = [];
@@ -48,13 +48,13 @@ function skipNotes() {
   });
 }
 
-// markRules отмечает термины из словаря, если модель их пропустила.
+// markRules marks dictionary terms that the model missed.
 function markRules(root) {
   const have = new Set([...root.querySelectorAll('.term')].map((x) => termKey(x.dataset.term)));
   for (const [key, x] of Object.entries(base)) {
     if (!x.rule || have.has(key)) continue;
     const word = (x.as || x.term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const find = new RegExp(`(?<![\\p{L}\\p{N}])${word}(?:s|es)?(?![\\p{L}\\p{N}])`, 'iu'); // и во множественном числе
+    const find = new RegExp(`(?<![\\p{L}\\p{N}])${word}(?:s|es)?(?![\\p{L}\\p{N}])`, 'iu'); // plural included
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const n = walker.currentNode;
@@ -79,13 +79,13 @@ function marks() {
   }
 }
 
-// Язык оригинала узнаём по самому тексту: указанный на странице часто неверен.
+// Detect the original language from the text itself: the one declared on the page is often wrong.
 let from = null;
 const source = () => (from ??= detectLang(art.blocks.filter((b) => b.kind !== 'code').map((b) => plain(b.src)).join(' ').slice(0, 6000)));
 
 const started = () => !!art.guide || art.running || art.blocks.some((b) => b.dst && b.dst !== b.src);
 
-// showInfo говорит, чем и сколько придётся переводить, до того как нажата кнопка.
+// showInfo tells what will translate and how much, before the button is pressed.
 async function showInfo() {
   const words = art.blocks.filter((b) => b.kind !== 'code').reduce((n, b) => n + (plain(b.src).match(/[\p{L}\p{N}]+/gu)?.length || 0), 0);
   const p = settings.provider;
@@ -94,7 +94,7 @@ async function showInfo() {
   if (!settings[p].translate) api('GET', '/api/models/' + p).then((m) => say(m.middle || TOOL_NAMES[p])).catch((e) => showError(e.message));
 }
 
-// Главная кнопка переводит только то, чего ещё нет. Всё с начала: отдельной кнопкой.
+// The main button translates only what is missing. Starting over has a separate button.
 const untranslated = () => art.blocks.filter((b) => b.kind !== 'code' && !b.skip && !b.dst).length;
 const canContinue = () => started() && !art.running && $('target').value === art.lang && untranslated() > 0;
 function startLabel(fresh = !started()) {
@@ -107,7 +107,7 @@ const translated = (lang) => (lang === art.lang ? started() : !!art.other?.[lang
 const spentOn = (x) => (x?.read ? x.read + x.wrote : 0);
 const number = (n) => Math.round(n).toLocaleString(LOCALE.lang);
 
-// Все готовые переводы и сколько токенов ушло на каждый. Открываются сразу, без модели.
+// All finished translations and the tokens spent on each. They open at once, without the model.
 function showReady() {
   const all = [...(started() ? [art.lang] : []), ...Object.keys(art.other || {})];
   $('ready').hidden = !all.length || art.running;
@@ -134,8 +134,8 @@ async function redraw() {
   await load();
 }
 
-// Полоса внизу: сколько переведено и сколько на это ушло токенов.
-let ran = false; // после перевода полоса остаётся, чтобы итог можно было прочитать
+// The bar at the bottom: how much is translated and how many tokens it took.
+let ran = false; // the bar stays after a translation so that the total can be read
 function progress(done, all, fresh) {
   ran ||= art.running;
   $('progress').hidden = fresh || (!art.running && done === all && !ran);
@@ -151,14 +151,14 @@ function status() {
   const text = art.blocks.filter((b) => b.kind !== 'code' && !b.skip);
   const done = text.filter((b) => b.dst).length;
   const p = { done, all: text.length };
-  const fresh = !art.running && !started(); // статья открыта, но перевод ещё не запускали
+  const fresh = !art.running && !started(); // the article is open but translation has not been started
   $('status').textContent = art.running && !art.guide ? t('status.reading') : art.running ? t(done < text.length ? 'status.translating' : 'status.fixing', p) : !fresh && done < text.length ? t('status.partial', p) : fresh ? '' : t('status.complete', p);
   progress(done, text.length, fresh);
   document.body.classList.toggle('fresh', fresh);
   $('views').hidden = fresh;
   document.querySelector('.bar').hidden = fresh;
   $('start').hidden = art.running || !(fresh || choosing);
-  $('start').classList.toggle('drop', !fresh); // у переведённой статьи это меню под кнопкой
+  $('start').classList.toggle('drop', !fresh); // for a translated article this is a menu under the button
   startLabel(fresh);
   showReady();
   const from = source();
@@ -175,7 +175,7 @@ function status() {
 async function load() {
   const first = !art;
   const fresh = await api('GET', path);
-  const other = first || fresh.lang !== art.lang; // язык перевода могли сменить
+  const other = first || fresh.lang !== art.lang; // the target language may have changed
   const [terms, look] = await Promise.all([other ? api('GET', '/api/terms/' + fresh.lang) : base, first ? api('GET', '/api/settings') : null]);
   if (look) { settings = look; setView(look.view); }
   base = terms;
@@ -183,7 +183,7 @@ async function load() {
   art = fresh;
   if (first) {
     $('site').hidden = !/^https?:/.test(art.url);
-    $('text').innerHTML = art.skeleton; // собран в extract.js из разрешённых тегов
+    $('text').innerHTML = art.skeleton; // built in extract.js from allowed tags
   }
   $('text').lang = started() ? art.lang : '';
   $('text').dir = started() && /^(ar|fa|he)$/.test(art.lang) ? 'rtl' : 'auto';
@@ -200,12 +200,12 @@ async function load() {
 
 const explained = (key) => art.terms[key] || (base[key]?.text ? { ...base[key], shared: true } : null);
 
-// Уже поясненные термины подчёркнуты сплошной линией.
+// Terms already explained are underlined with a solid line.
 function paintTerms() {
   const seen = new Set();
   for (const x of $('text').querySelectorAll('.dst .term')) {
     const key = termKey(x.dataset.term), same = termKey(x.textContent).includes(key.replace(/s$/, ''));
-    x.classList.toggle('foreign', !same); // переведён: оригинал покажем по наведению
+    x.classList.toggle('foreign', !same); // translated: show the original on hover
     x.classList.toggle('first', !same && !seen.has(key));
     if (!same) { seen.add(key); x.dataset.orig = x.dataset.term; }
   }
@@ -213,8 +213,8 @@ function paintTerms() {
   linkTerms();
 }
 
-// openTerm раскрывает пояснение под абзацем, где стоит термин. Внутри пояснения
-// могут быть свои термины, они раскрываются под ним.
+// openTerm opens an explanation below the paragraph with the term. An explanation can
+// have its own terms, they open below it.
 function openTerm(term, from) {
   const ask = () => api('POST', '/api/side', { term }).catch((e) => showError(e.message));
   const google = settings.explain === 'google';
@@ -228,7 +228,7 @@ function openTerm(term, from) {
   if (old) { closeTerm(old); return; }
 
   const ready = explained(key);
-  if (google && !ready) { ask(); return; } // ответ откроется в боковой панели
+  if (google && !ready) { ask(); return; } // the answer opens in the side panel
 
   const body = el('div', { className: 'a' });
   const here = el('p', { className: 'here' });
@@ -269,7 +269,7 @@ function openTerm(term, from) {
       await stream(path + '/term', { term, block, parent: outer ? outer.querySelector('.name').textContent : '' }, (ev) => {
         if (ev.body) {
           body.className = 'a';
-          body.replaceChildren(renderMarkdown(ev.body.replace(/<[^>]*$/, ''))); // последний тег может быть недописан
+          body.replaceChildren(renderMarkdown(ev.body.replace(/<[^>]*$/, ''))); // the last tag may be incomplete
           putHere(ev.here.replace(/<[^>]*$/, ''));
           links.replaceChildren(el('li', { className: 'hint waiting', textContent: t('term.searching') }));
         }
@@ -292,13 +292,13 @@ function openTerm(term, from) {
 
 function closeTerm(box) {
   for (const b of [box, ...box.querySelectorAll('.termbox')]) {
-    b.stop.abort(); // не тратим лимит на то, что уже закрыли
+    b.stop.abort(); // do not spend the limit on what is already closed
     b.trigger?.setAttribute('aria-expanded', 'false');
   }
   box.remove();
 }
 
-// stream читает ответ сервера построчно, каждая строка это отдельное событие.
+// stream reads the server's answer line by line, every line is a separate event.
 async function stream(url, body, onEvent, signal) {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
   if (!r.ok) throw new Error((await r.json()).error);
@@ -336,11 +336,11 @@ function noteView(n) {
   return box;
 }
 
-// Панель видна, когда в ней есть что показать, и сворачивается. Свёрнутой она
-// остаётся и для других статей, пока человек сам не попросит что-то пояснить.
+// The panel is visible when it has something to show, and it can be folded. It stays folded
+// for other articles too, until the user asks for an explanation.
 const narrow = matchMedia('(max-width: 900px)');
 let open = false;
-const remember = (folded) => { try { localStorage.setItem('panel', folded ? 'folded' : ''); } catch { /* не запомнится, и ладно */ } };
+const remember = (folded) => { try { localStorage.setItem('panel', folded ? 'folded' : ''); } catch { /* not remembered, no harm done */ } };
 const wasFolded = () => { try { return localStorage.getItem('panel') === 'folded'; } catch { return false; } };
 
 function showPanel(on) {
@@ -357,7 +357,7 @@ function foldButton() {
 
 $('panel').hidden = true;
 $('notes').onclick = () => { remember(open); showPanel(!open); };
-// Рядом с ответом Google места мало: там панель открывается только по просьбе.
+// There is little room next to Google's answer: the panel opens there only on request.
 narrow.onchange = () => { if (art) showPanel(narrow.matches ? open && !!sel : open || (!!art.notes.length && !wasFolded())); };
 
 function panel() {
@@ -408,7 +408,7 @@ function panel() {
   if (sel.quote && sel.quote.length <= 80 && b.kind !== 'code') p.append(ruleForm(sel.block, sel.quote));
 }
 
-// ruleForm запоминает, как писать выделенный термин, и исправляет это в статье.
+// ruleForm remembers how to write the selected term and fixes it in the article.
 function ruleForm(block, quote) {
   const start = el('button', { textContent: t('rule.button') });
   const box = el('section', { className: 'note' }, start);
@@ -424,14 +424,14 @@ function ruleForm(block, quote) {
       try {
         const { saved, fixing } = await api('PUT', '/api/terms/' + art.lang, { term: term.value, as: as.value, article: art.id });
         base[termKey(saved.term)] = saved;
-        shown.length = 0; // перерисовать абзацы с учётом нового правила
+        shown.length = 0; // redraw the paragraphs with the new rule
         await load();
         box.replaceChildren(el('p', { textContent: t('rule.saved', { term: saved.term }) + (fixing ? ' ' + t('rule.fixing', { n: fixing }) : '') }));
       } catch (e) { note.className = 'error'; note.textContent = e.message; save.disabled = false; }
     };
     const words = plain(art.blocks[block].src).toLowerCase();
     if (words.includes(quote.toLowerCase())) { term.value = quote; term.focus(); return; }
-    // Выделено уже переведённое слово, а запомнить нужно исходное.
+    // The selected word is already translated, but the original one has to be remembered.
     note.textContent = t('rule.searching');
     try {
       const found = (await api('POST', path + '/original', { block, quote })).term;
@@ -445,7 +445,7 @@ function ruleForm(block, quote) {
 const plain = (html) => new DOMParser().parseFromString(html, 'text/html').body.textContent;
 
 function choose(block, quote) {
-  if (asking) return; // ответ ещё пишется, не теряем его
+  if (asking) return; // an answer is still being written, do not lose it
   sel = { block, quote };
   marks();
   panel();
@@ -459,7 +459,7 @@ async function ask(question) {
   asking = true;
   showError('');
   const at = sel;
-  // Продолжаем последний разговор о том же самом месте.
+  // Continue the last conversation about the same place.
   const same = art.notes.filter((n) => n.block === at.block && (n.quote || '') === at.quote).pop();
   for (const b of $('panel').querySelectorAll('button')) b.disabled = true;
   const live = $('live');
@@ -492,20 +492,20 @@ async function ask(question) {
   }
 }
 
-// Выделение может закончиться и за краем текста, но начаться должно в нём. Иначе
-// нажатие кнопки справа приняли бы за новый выбор и стёрли то, что она показала.
+// A selection may end outside the text but has to start in it. Otherwise pressing a button
+// on the right would count as a new selection and wipe what it has shown.
 let pressedInText = false;
 document.addEventListener('mousedown', (e) => { pressedInText = $('text').contains(e.target); });
 document.addEventListener('mouseup', (e) => {
   if (e.button !== 0 || !pressedInText) return;
-  // Браузер снимает старое выделение уже после mouseup, поэтому ждём.
+  // The browser clears the old selection after mouseup, so wait.
   setTimeout(() => {
     const s = getSelection();
     const quote = s.toString().trim();
     if (!quote && e.target.closest?.('a, .term')) return;
     const from = quote ? s.getRangeAt(0).startContainer : e.target;
     const h = (from.nodeType === Node.TEXT_NODE ? from.parentElement : from).closest?.('[data-b]');
-    // Простой щелчок не раскрывает панель, если о этом абзаце ещё ничего не спрашивали.
+    // A plain click does not open the panel if nothing has been asked about this paragraph.
     if (h && (quote || open || h.classList.contains('noted'))) choose(+h.dataset.b, quote.slice(0, 4000));
   });
 });
@@ -547,11 +547,11 @@ async function translateAll(lang = $('target').value) {
 }
 document.addEventListener('target', (e) => { if (!$('start').hidden) $('target').value = e.detail; });
 $('target').onchange = () => { startLabel(); api('PUT', '/api/settings', { target: $('target').value }).catch((e) => showError(e.message)); };
-// Кнопка на панели, нажатая у уже открытой статьи, предлагает выбрать язык.
+// The toolbar button, pressed on an open article, offers a choice of language.
 document.addEventListener('lang', (e) => { if (e.detail === art?.id) redraw().then(() => { choosing = false; $('target').value = art.lang; status(); }).catch((x) => showError(x.message)); });
 document.addEventListener('choose', () => { if (!art.running && started()) choosing = true; status(); $('target').focus(); });
 
-// exportArticle собирает статью в один файл: перевод, пояснения терминов и ответы на вопросы.
+// exportArticle puts the article into one file: translation, explanations and answers.
 function exportArticle() {
   const box = $('text').cloneNode(true);
   const both = document.body.classList.contains('both');
@@ -572,8 +572,8 @@ function exportArticle() {
 <style>:root{color-scheme:light dark}body{max-width:760px;margin:40px auto;padding:0 20px;font:18px/1.6 Cambria,Charter,Georgia,serif}img{max-width:100%;height:auto}pre{overflow-x:auto;padding:12px;background:#8882;border-radius:6px}code{font:.88em Consolas,monospace}table{border-collapse:collapse}td,th{border:1px solid #8886;padding:6px 10px;text-align:left}i{font-style:normal;border-bottom:2px dotted}.orig{display:block;opacity:.7;font-size:.85em}blockquote{margin:1em 0;padding-left:16px;border-left:3px solid #8886}</style></head>
 <body>${url ? `<p><a href="${esc(url)}">${esc(url)}</a></p>` : ''}${box.innerHTML}${extra}</body></html>`;
 }
-document.addEventListener('settings-saved', async () => { try { settings = await api('GET', '/api/settings'); document.documentElement.style.setProperty('--size', settings.size + 'px'); setView(settings.view); showInfo(); } catch { /* останется прежняя подпись */ } });
-// Что показывать: перевод, оригинал или оба. Абзац, который сейчас читают, остаётся на месте.
+document.addEventListener('settings-saved', async () => { try { settings = await api('GET', '/api/settings'); document.documentElement.style.setProperty('--size', settings.size + 'px'); setView(settings.view); showInfo(); } catch { /* the old label stays */ } });
+// What to show: translation, original or both. The paragraph being read stays in place.
 function setView(view) {
   steady(() => {
     document.body.classList.toggle('both', view === 'both');
@@ -592,9 +592,9 @@ function steady(change) {
   if (at) box.scrollTop += at.getBoundingClientRect().top - before;
 }
 
-// ---- связи в режиме «Вместе»: наведи на предложение, и подсветится его пара.
-// Подсветка идёт через CSS.highlights, сам текст при этом не меняется.
-const pairs = new WeakMap(); // span перевода → готовая разбивка
+// ---- links in the side-by-side view: point at a sentence and its pair lights up.
+// Highlighting uses CSS.highlights, the text itself does not change.
+const pairs = new WeakMap(); // translation span → its pairs
 const textNodes = (root) => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) out.push(w.currentNode); return out; };
 
 function rangeOf(root, from, to) {
@@ -641,12 +641,12 @@ function link(e) {
   drawRibbon(dst, a, src, b);
 }
 
-// Лента между колонками, от предложения к его паре.
+// The ribbon between the columns, from a sentence to its pair.
 function drawRibbon(dst, a, src, b) {
   let l = [dst.getBoundingClientRect(), a.getBoundingClientRect()], r = [src.getBoundingClientRect(), b.getBoundingClientRect()];
   if (l[0].left > r[0].left) [l, r] = [r, l];
   const gap = r[0].left - l[0].right;
-  ribbon.style.display = gap > 8 ? 'block' : 'none'; // в одну колонку соединять нечего
+  ribbon.style.display = gap > 8 ? 'block' : 'none'; // in a single column there is nothing to connect
   if (gap <= 8) return;
   const box = $('text').getBoundingClientRect(), y = (v) => v - box.top, m = gap / 2;
   Object.assign(ribbon.style, { left: l[0].right + 'px', top: box.top + 'px', width: gap + 'px', height: box.height + 'px' });
@@ -658,7 +658,7 @@ $('text').addEventListener('mouseleave', unlink);
 $('text').addEventListener('scroll', unlink);
 addEventListener('resize', unlink);
 
-// Оригинал переведённого термина над словом, под мышью или при выборе с клавиатуры.
+// The original of a translated term above the word, on hover or keyboard focus.
 const tip = el('div', { id: 'tip', hidden: true, role: 'tooltip' });
 document.body.append(tip);
 function showTip(e) {
@@ -674,7 +674,7 @@ function showTip(e) {
 for (const name of ['mouseover', 'focusin']) $('text').addEventListener(name, showTip);
 for (const name of ['mouseleave', 'focusout', 'scroll']) $('text').addEventListener(name, () => { tip.hidden = true; });
 
-// linkTerms красит в оригинале те же термины, что выделены в переводе.
+// linkTerms colours in the original the same terms that are marked in the translation.
 function linkTerms() {
   CSS.highlights.delete('word');
   if (!document.body.classList.contains('both')) return;
@@ -689,7 +689,7 @@ function linkTerms() {
   CSS.highlights.set('word', all);
 }
 for (const b of $('views').children) b.onclick = () => { setView(b.dataset.view); api('PUT', '/api/settings', { view: b.dataset.view }).catch((e) => showError(e.message)); };
-// В словарь добавили пояснение: обновляем его и подчёркивание в тексте.
+// An explanation was added to the dictionary: update it and the underlining in the text.
 document.addEventListener('terms', async () => {
   try { [art, base] = await Promise.all([api('GET', path), api('GET', '/api/terms/' + art.lang)]); paintTerms(); } catch (e) { showError(e.message); }
 });

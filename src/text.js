@@ -1,17 +1,17 @@
 'use strict';
 const { inEnglish } = require('./languages');
 const { detectLang, rankLangs } = require('../ui/pairs');
-// Чистые функции: подготовка запросов и разбор ответов модели.
+// Pure functions: preparing prompts and parsing model answers.
 
 const plainText = (s) => s.replace(/<[^>]*>/g, '')
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
-// Отсеивает фрагменты, где есть только числа, знаки или код.
+// Filters out fragments that hold only numbers, symbols or code.
 const needsTranslation = (src) => /\p{L}/u.test(plainText(src.replace(/<code>[\s\S]*?<\/code>/g, '')));
 
 const pending = (blocks) => blocks.flatMap((b, i) => (b.kind !== 'code' && !b.dst && !b.skip ? [i] : []));
 
-// Первый кусок меньше, чтобы начало статьи появилось быстрее.
+// Splits the article into parts that go to the model one by one.
 function splitChunks(blocks, ids, limit = 10_000, most = 60) {
   const out = [];
   let cur = [], size = 0;
@@ -28,8 +28,8 @@ function splitChunks(blocks, ids, limit = 10_000, most = 60) {
   return out;
 }
 
-// parseMarked разбирает ответ вида «@@12@@ перевод». Пока ответ не закончен,
-// последний фрагмент считается недописанным и не возвращается.
+// parseMarked parses an answer like "@@12@@ translation". Until the answer is complete,
+// the last fragment counts as unfinished and is not returned.
 function parseMarked(text, final) {
   const out = new Map();
   const marks = [...text.matchAll(/^[ \t]*@@(\d+)@@[ \t]*/gm)];
@@ -41,8 +41,8 @@ function parseMarked(text, final) {
   return out;
 }
 
-// parseTerm вынимает общее пояснение, значение в этой статье и ссылки.
-// Работает и на недописанном ответе.
+// parseTerm extracts the general explanation, the meaning in this article and the links.
+// Works on an unfinished answer too.
 function parseTerm(s) {
   const i = s.lastIndexOf('@@text@@');
   if (i < 0) return { text: '', here: '', links: [] };
@@ -59,8 +59,8 @@ function parseTerm(s) {
   return { text: part('text'), here: part('here'), links };
 }
 
-// takeSkip вынимает из указаний номера фрагментов, которые статьёй не являются.
-// Если модель отбросила слишком много, не верим ей: лучше перевести лишнее, чем потерять текст.
+// takeSkip takes from the guide the numbers of fragments that are not the article.
+// If the model rejected too much, do not trust it: extra translation is better than lost text.
 function takeSkip(guide, blocks) {
   const ids = new Set();
   const line = /^[ \t*]*Skip[ \t*]*:(.*)$/im;
@@ -72,22 +72,22 @@ function takeSkip(guide, blocks) {
   return { guide: guide.replace(line, '').trim(), skip: trust ? [...ids].filter((i) => !blocks[i].dst) : [] };
 }
 
-// sameTags проверяет, что редактор не потерял ссылки и код и не обрезал текст.
+// sameTags checks that the editor has not lost links or code and has not cut the text.
 const tagsOf = (s) => (s.match(/<a n="\d+">|<code>[\s\S]*?<\/code>/g) || []).sort().join();
 const sameTags = (old, text) => tagsOf(old) === tagsOf(text) && Math.abs(Math.log(plainText(text).length / plainText(old).length)) < 0.6;
 
-// wrongLang замечает ответ не на том языке. Сомнительные случаи пропускает.
+// wrongLang notices an answer in the wrong language. Doubtful cases pass.
 const SCRIPTS = { ru: 'Cyrillic', uk: 'Cyrillic', bg: 'Cyrillic', sr: 'Cyrillic', kk: 'Cyrillic', el: 'Greek', ar: 'Arabic', fa: 'Arabic', he: 'Hebrew', hi: 'Devanagari', hy: 'Armenian', ka: 'Georgian', ko: 'Hangul', th: 'Thai', ja: 'Han', 'zh-Hans': 'Han', 'zh-Hant': 'Han' };
 function wrongLang(text, lang) {
   const plain = plainText(text.replace(/<code>.*?<\/code>/gs, ' '));
   const letters = (plain.match(/\p{L}/gu) || []).length, share = (s) => (plain.match(new RegExp(`\\p{Script=${s}}`, 'gu')) || []).length / letters;
   if (letters < 4) return false;
   const own = SCRIPTS[lang] || 'Latin';
-  // Чужое письмо видно даже в заголовке. Латиница же бывает названием продукта, её судим по словам.
+  // A foreign script is visible even in a heading. Latin may be a product name, so judge it by words.
   if (['Cyrillic', 'Greek', 'Arabic', 'Hebrew', 'Hangul', 'Han', 'Thai', 'Devanagari'].some((s) => s !== own && !(s === 'Han' && own === 'Hangul') && share(s) > 0.5)) return true;
   if (letters < 80) return false;
   if (own !== 'Latin') return share('Latin') > 0.6 && !!detectLang(plain);
-  // Родственные языки похожи, поэтому бракуем только при большом перевесе.
+  // Related languages look alike, so reject only on a large margin.
   const rank = rankLangs(plain), mine = rank.find((x) => x[1] === lang.split('-')[0]);
   return !!mine && rank[0][0] > 0.15 && mine[0] < rank[0][0] / 2.5;
 }
@@ -95,10 +95,10 @@ function wrongLang(text, lang) {
 const termKey = (s) => s.trim().split(/\s+/).join(' ').toLowerCase();
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// Целое слово или словосочетание, в том числе во множественном числе: landing zones.
+// A whole word or phrase, plural included: landing zones.
 const termRe = (term) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(term).replace(/\s+/g, '\\s+')}(?:s|es)?(?![\\p{L}\\p{N}])`, 'iu');
 
-// withRules добавляет решения человека о терминах, но только те, что нужны этому тексту.
+// withRules adds the user's decisions on terms, but only those this text needs.
 function withRules(system, terms, text) {
   const lines = [...terms.values()].filter((t) => t.rule && termRe(t.term).test(text))
     .map((t) => (t.as ? `${t.term} = ${t.as}` : `${t.term} = do not translate, keep as in the original`));
@@ -108,7 +108,7 @@ function withRules(system, terms, text) {
 
 const articleText = (a) => a.blocks.map(visible).join('\n');
 
-// Фрагменты, где термин есть в оригинале, а в переводе написан не так, как решил человек.
+// Fragments where the original has the term but the translation does not write it as the user decided.
 function wrongBlocks(blocks, { term, as }) {
   const src = termRe(term), want = as ? new RegExp(escapeRe(as.slice(0, Math.max(3, as.length - 2))), 'iu') : src;
   return blocks.flatMap((b, i) => (b.kind !== 'code' && b.dst && src.test(plainText(b.src)) && !want.test(plainText(b.dst)) ? [i] : []));
@@ -116,7 +116,7 @@ function wrongBlocks(blocks, { term, as }) {
 
 const visible = (b) => (b.kind === 'code' ? b.src : plainText(b.src));
 
-// Собирает текст фрагментов, пока он не превысит предел.
+// Collects the text of fragments until the limit is reached.
 function wholeText(blocks, limit, each = visible) {
   let out = '';
   for (const [i, b] of blocks.entries()) {
@@ -130,7 +130,7 @@ function wholeText(blocks, limit, each = visible) {
 const guidePrompt = (a) => `<article>\n${a.title}\n${a.url}\n\n${wholeText(a.blocks, 60_000, (b, i) => (b.kind === 'code' ? '' : `[${i}] ${plainText(b.src)}`))}</article>\n\nWrite the instructions, in ${inEnglish(a.lang)}, for the translators of this article into ${inEnglish(a.lang)}.`;
 
 function chunkPrompt(a, ids) {
-  // Конец предыдущего текста помогает понять местоимения, а его перевод держит стиль.
+  // The end of the preceding text helps with pronouns, and its translation keeps the style.
   const tail = (side) => {
     let out = '';
     for (let i = ids[0] - 1; i >= 0 && out.length < 600; i--) if (a.blocks[i].kind !== 'code' && a.blocks[i][side]) out = plainText(a.blocks[i][side]) + '\n' + out;
@@ -141,12 +141,12 @@ function chunkPrompt(a, ids) {
     + `<fragments>\n${ids.map((i) => `@@${i}@@ ${a.blocks[i].src}\n\n`).join('')}</fragments>\n\nTranslate the fragments into ${inEnglish(a.lang)}.`;
 }
 
-// Готовый перевод куска для проверки редактором.
+// The finished translation of a part, for the editor to check.
 const editPrompt = (a, ids) => ['src', 'dst'].map((side, k) => `<${['original', 'translation'][k]}>\n${ids.map((i) => `@@${i}@@ ${a.blocks[i][side]}\n\n`).join('')}</${['original', 'translation'][k]}>\n\n`).join('')
   + `Edit the ${inEnglish(a.lang)} translation.`;
 
-// Указания к статье идут вместе с правилами, перед всем остальным: начало запроса
-// у всех кусков одинаковое, и модель может читать его из кэша.
+// The article guide goes with the rules, before everything else: all parts then share
+// the same beginning, and the model can read it from the cache.
 const withGuide = (system, a) => `${system}\n\n<guide>\nArticle: ${a.title}\n${a.url}\n\n${a.guide}\n</guide>`;
 
 function askPrompt(a, note, question) {

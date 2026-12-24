@@ -1,5 +1,5 @@
 'use strict';
-// Полоска над страницей Google: что поясняем, запомнить выделенное, закрыть.
+// The strip above the Google page: what is explained, remember the selection, close.
 const load = () => api('GET', '/api/side').then((s) => { $('term').textContent = s.term; $('note').textContent = '';
   document.body.classList.toggle('folded', s.folded); $('fold').title = $('fold').ariaLabel = t(s.folded ? 'common.unfold' : 'common.fold'); });
 $('keep').onclick = async () => {

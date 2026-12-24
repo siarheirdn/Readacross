@@ -1,6 +1,6 @@
 'use strict';
-// Языки интерфейса. Встроенные лежат в locales/, свои пользователь кладёт в папку
-// данных. Файл это JSON «ключ: текст», недостающие строки берутся из английского.
+// Interface languages. Built-in ones are in locales/, users put their own into the data
+// folder. A file is JSON "key: text", missing strings are taken from English.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -17,7 +17,7 @@ const t = (key, params) => fill(current.messages[key] ?? key, params);
 
 const validLang = (code) => { try { return Intl.getCanonicalLocales(code)[0]; } catch { return ''; } };
 
-// parse проверяет чужой файл и берёт из него только известные строки.
+// parse checks a foreign file and takes only known strings from it.
 function parse(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('locale.badFile'));
   const lang = typeof raw._code === 'string' && validLang(raw._code);
@@ -33,9 +33,9 @@ function parse(raw) {
 function list() {
   const out = BUILTIN_IDS.map((id) => ({ id, name: read(path.join(BUILTIN, id + '.json'))._name, own: false }));
   let files = [];
-  try { files = fs.readdirSync(userDir).filter((f) => f.endsWith('.json')); } catch { /* своих файлов ещё нет */ }
+  try { files = fs.readdirSync(userDir).filter((f) => f.endsWith('.json')); } catch { /* no user files yet */ }
   for (const f of files) {
-    try { out.push({ id: 'file:' + f, name: parse(read(path.join(userDir, f))).name, own: true }); } catch (e) { console.error(`пропускаю язык ${f}: ${e.message}`); }
+    try { out.push({ id: 'file:' + f, name: parse(read(path.join(userDir, f))).name, own: true }); } catch (e) { console.error(`skipping language ${f}: ${e.message}`); }
   }
   return out;
 }
@@ -48,7 +48,7 @@ function use(id) {
   return current;
 }
 
-// add копирует файл пользователя к остальным языкам и возвращает, что получилось.
+// add copies the user's file to the other languages and returns the result.
 function add(file) {
   if (fs.statSync(file).size > 1 << 20) throw new Error(t('locale.badFile'));
   let raw;
@@ -66,4 +66,7 @@ function remove(id) {
 
 const template = () => JSON.stringify({ ...EN, _name: 'My language', _code: 'xx', _help: 'Translate the values, keep the keys. Keep {placeholders} as they are. _code is a language code such as de or pt-BR. Missing lines fall back to English.' }, null, 2);
 
-module.exports = { t, use, list, add, remove, template, parse, BUILTIN_IDS, setUserDir: (d) => { userDir = d; }, now: () => current };
+// One of the built-in languages whatever the interface uses now, or null.
+const builtin = (id) => (BUILTIN_IDS.includes(id) ? read(path.join(BUILTIN, id + '.json')) : null);
+
+module.exports = { t, fill, builtin, use, list, add, remove, template, parse, BUILTIN_IDS, setUserDir: (d) => { userDir = d; }, now: () => current };

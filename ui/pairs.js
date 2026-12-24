@@ -1,6 +1,6 @@
 'use strict';
-// Какое предложение перевода отвечает какому предложению оригинала. Сверяем по длине
-// и по общим словам: термины, названия и числа в переводе остаются как были.
+// Which sentence of the translation matches which sentence of the original. Compares length
+// and shared words: terms, names and numbers stay the same in a translation.
 
 function sentences(text, lang) {
   let seg;
@@ -9,7 +9,7 @@ function sentences(text, lang) {
     .map((s) => [s.index + s.segment.search(/\S/), s.index + s.segment.trimEnd().length]);
 }
 
-// Возвращает пары [с, по, с, по]: предложения a[с..по) соответствуют b[с..по).
+// Returns pairs [from, to, from, to]: sentences a[from..to) match b[from..to).
 function pairUp(aText, a, bText, b) {
   const words = (text, [from, to]) => new Set(text.slice(from, to).toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}.-]*[\p{L}\p{N}]|\p{N}/gu) || []);
   const aw = a.map((s) => words(aText, s)), bw = b.map((s) => words(bText, s));
@@ -34,13 +34,13 @@ function pairUp(aText, a, bText, b) {
       }
     }
   }
-  if (!a.length || !b.length || !best[a.length][b.length]) return [[0, a.length, 0, b.length]]; // не сошлось: связываем абзацы целиком
+  if (!a.length || !b.length || !best[a.length][b.length]) return [[0, a.length, 0, b.length]]; // no match: link the whole paragraphs
   const out = [];
   for (let i = a.length, j = b.length; i || j;) { const { di, dj } = best[i][j]; out.unshift([i - di, i, j - dj, j]); i -= di; j -= dj; }
   return out;
 }
 
-// detectLang узнаёт язык текста по письму и самым частым словам. Не уверен: пустая строка.
+// detectLang recognises the language by script and the most frequent words. Unsure: an empty string.
 const COMMON = {
   en: 'the and of to in is that for with are this it on as you', de: 'der die und das ist nicht mit den von ein eine zu auf für sich',
   fr: 'le la les de des et est une dans pour que qui pas sur avec du', es: 'el la los las de a o que en y es una para con por del como se',
@@ -48,7 +48,7 @@ const COMMON = {
   pl: 'i w na z się nie jest do to że od przez dla jak są', nl: 'de het een van en is dat op te voor met niet zijn die aan',
   cs: 'a se v na je že s z do pro jsou jako to ale by', sv: 'och att det som en på är av för med den till inte om ett',
 };
-// Доля частых слов каждого языка в тексте, от большей к меньшей.
+// The share of each language's frequent words in the text, from largest to smallest.
 function rankLangs(text) {
   const words = text.toLowerCase().match(/\p{L}+/gu) || [];
   return Object.entries(COMMON).map(([lang, list]) => { const set = new Set(list.split(' ')); return [words.filter((w) => set.has(w)).length / (words.length || 1), lang]; }).sort((a, b) => b[0] - a[0]);
@@ -59,7 +59,8 @@ function detectLang(text) {
   const most = (re) => n(re) > letters / 2;
   if (n(/[\u3040-\u30ff]/g) > letters / 20) return 'ja';
   for (const [lang, re] of [['zh', /\p{Script=Han}/gu], ['ko', /\p{Script=Hangul}/gu], ['ar', /\p{Script=Arabic}/gu], ['he', /\p{Script=Hebrew}/gu], ['el', /\p{Script=Greek}/gu]]) if (most(re)) return lang;
-  if (most(/\p{Script=Cyrillic}/gu)) return n(/[ыэъ]/gi) > n(/[іїєў]/gi) ? 'ru' : n(/[їє]/gi) ? 'uk' : '';
+  // Letters found only in Russian against those found only in Ukrainian and Belarusian.
+  if (most(/\p{Script=Cyrillic}/gu)) return n(/[\u044b\u044d\u044a]/gi) > n(/[\u0456\u0457\u0454\u045e]/gi) ? 'ru' : n(/[\u0457\u0454]/gi) ? 'uk' : '';
   const rank = rankLangs(text);
   return rank[0][0] > 0.08 && rank[0][0] > rank[1][0] * 1.2 ? rank[0][1] : '';
 }

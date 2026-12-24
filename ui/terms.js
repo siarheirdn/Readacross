@@ -17,7 +17,7 @@ function draw() {
     if (x.text) {
       const links = el('ul', { className: 'links' }, ...(x.links || []).filter((l) => webURL(l.url)).map((l) => el('li', {}, el('a', { href: l.url, target: '_blank', rel: 'noreferrer', textContent: l.title }))));
       const text = renderMarkdown(x.text);
-      for (const m of text.querySelectorAll('.term')) m.replaceWith(...m.childNodes); // здесь раскрывать их негде
+      for (const m of text.querySelectorAll('.term')) m.replaceWith(...m.childNodes); // there is nowhere to open them here
       body.append(el('details', {}, el('summary', { textContent: t('terms.explanation') }), el('div', { className: 'a' }, text), links));
     }
     return el('li', {}, body, del);

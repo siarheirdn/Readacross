@@ -1,5 +1,5 @@
 'use strict';
-// Статьи лежат в памяти, каждая сохраняется в отдельный JSON.
+// Articles are kept in memory, each one is saved to its own JSON file.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -13,19 +13,19 @@ function writeAtomic(file, text) {
   fs.renameSync(file + '.tmp', file);
 }
 
-// Модель и тщательность задаются для каждого шага. Пустая модель: программа выбирает сама.
+// Model and thoroughness are set for each step. An empty model means the program chooses.
 const KINDS = ['translate', 'study', 'edit', 'explain'];
 const tool = () => ({ path: '', translate: '', study: '', edit: '', explain: '', effort: { translate: 'medium', study: 'medium', edit: 'medium', explain: 'low' } });
 const DEFAULTS = {
-  provider: '', // пусто: взять ту программу, которая установлена
+  provider: '', // empty: take the program that is installed
   claude: tool(), codex: tool(),
-  target: '', ui: '', // язык перевода и язык интерфейса
+  target: '', ui: '', // target language and interface language
   view: 'translation', explain: 'google', terms: 'usual', length: 'normal', links: true, edit: true, chunk: 10_000, theme: 'system', size: 18,
 };
 const OPTIONS = { provider: ['', 'claude', 'codex'], target: TARGETS, view: ['translation', 'original', 'both'], explain: ['google', 'model'], terms: ['keep', 'usual'], length: ['short', 'normal', 'long'], theme: ['system', 'light', 'dark'], size: [16, 18, 20, 22], chunk: [5000, 10_000, 20_000] };
 
-// Настройки могли сохраниться прошлой версией, поэтому берём только понятные значения.
-// first: что поставить, если языки ещё не выбраны.
+// Settings may come from an earlier version, so take only values that make sense.
+// first: what to use if the languages have not been chosen yet.
 function tidySettings(raw, first = { ui: 'en', target: 'en' }) {
   const s = structuredClone(DEFAULTS);
   for (const [k, allowed] of Object.entries(OPTIONS)) if (allowed.includes(raw?.[k])) s[k] = raw[k];
@@ -41,14 +41,14 @@ function tidySettings(raw, first = { ui: 'en', target: 'en' }) {
       if (['low', 'medium', 'high'].includes(from.effort?.[k])) s[p].effort[k] = from.effort[k];
     }
   }
-  // До версии 3 по умолчанию стоял sonnet. Теперь по умолчанию самая дешёвая модель.
+  // Before version 3 sonnet was stored as the default. An empty value means the program chooses.
   if (raw && !raw.v) for (const k of ['translate', 'explain']) if (s.claude[k] === 'sonnet') s.claude[k] = '';
-  // Свои правила перевода. Пустые не храним: тогда действуют исходные, в том числе новые.
-  // В 4.4 они лежали отдельно для каждого языка: берём те, что были для выбранного.
+  // The user's translation rules. Empty ones are not stored: the defaults apply, including newer ones.
+  // Version 4.4 kept them per language: take those of the chosen language.
   s.rules = {};
   const own = raw?.rules?.[raw.target] || raw?.rules;
   for (const k of ['terms', 'text', 'edit']) if (typeof own?.[k] === 'string' && own[k].trim()) s.rules[k] = own[k].replace(/\r\n/g, '\n').trim().slice(0, 8000);
-  // До версии 4 по умолчанию не переводился ни один термин.
+  // Before version 4 no term was translated by default.
   if (raw && !(raw.v >= 4)) s.terms = DEFAULTS.terms;
   return { ...s, v: 4 };
 }
@@ -66,28 +66,28 @@ class Store {
       if (!f.endsWith('.json')) continue;
       try {
         const a = JSON.parse(fs.readFileSync(path.join(this.dir, f), 'utf8'));
-        if (a.id + '.json' !== f || !Array.isArray(a.blocks)) throw new Error('неожиданное содержимое');
-        // До 4.6 часть абзацев могла прийти не на том языке. Считаем их непереведёнными.
+        if (a.id + '.json' !== f || !Array.isArray(a.blocks)) throw new Error('unexpected content');
+        // Before 4.6 some paragraphs could arrive in the wrong language. Treat them as untranslated.
         for (const b of a.blocks) if (b.dst && b.dst !== b.src && wrongLang(b.dst, a.lang || 'ru')) delete b.dst;
         this.articles.set(a.id, { ...a, running: false, notes: a.notes || [], terms: a.terms || {}, lang: a.lang || 'ru' });
-      } catch (e) { console.error(`пропускаю файл ${f}: ${e.message}`); }
+      } catch (e) { console.error(`skipping file ${f}: ${e.message}`); }
     }
     const saved = readJSON(this.settingsFile);
     const terms = readJSON(this.termsFile);
-    // Прошлые версии были только русскими: у тех, кто ими пользовался, так и остаётся.
+    // The first versions were Russian only: their users keep that.
     const old = (saved && !saved.v) || (terms && !terms.v) || (!saved && this.articles.size > 0) || fs.existsSync(path.join(dir, 'glossary.txt'));
     const ui = ['en', 'es', 'fr', 'ru'].includes(system) ? system : 'en';
     this.settings = tidySettings(saved, old ? { ui: 'ru', target: 'ru' } : { ui, target: TARGETS.includes(system) ? system : ui });
-    // Словарь общий для всех статей, но свой для каждого языка перевода.
-    // rule: человек сам решил, как писать термин.
+    // The dictionary is shared by all articles but separate for each target language.
+    // rule: the user has decided how to write the term.
     const langs = terms?.v ? terms.langs : old ? { ru: terms || this.oldGlossary(dir) } : {};
     this.dicts = new Map(Object.entries(langs).map(([lang, d]) => [lang, new Map(Object.entries(d))]));
   }
 
-  // Переносит словарь прошлой версии: строки «термин = как писать».
+  // Imports the dictionary of an old version: lines "term = how to write it".
   oldGlossary(dir) {
     let text = 'landing zone';
-    try { text = fs.readFileSync(path.join(dir, 'glossary.txt'), 'utf8'); } catch { /* его могло и не быть */ }
+    try { text = fs.readFileSync(path.join(dir, 'glossary.txt'), 'utf8'); } catch { /* it may not exist */ }
     const out = {};
     for (const l of text.split('\n')) {
       const [term, as = ''] = l.split('=').map((x) => x.trim());
@@ -101,7 +101,7 @@ class Store {
     writeAtomic(this.settingsFile, JSON.stringify(this.settings, null, 2));
   }
 
-  // setTerm дополняет запись словаря, не трогая остальные её поля.
+  // setTerm updates a dictionary entry without touching its other fields.
   setTerm(lang, term, fields) {
     const key = termKey(term), dict = this.dict(lang);
     dict.set(key, { term: term.trim(), as: '', ...dict.get(key), ...fields });
@@ -130,7 +130,7 @@ class Store {
     return a;
   }
 
-  // Перевод на каждый язык хранится отдельно. На виду один, остальные ждут в a.other.
+  // Each language has its own translation. One is on view, the others wait in a.other.
   switchLang(a, lang) {
     if (lang === a.lang) return;
     a.other ||= {};
@@ -149,7 +149,7 @@ class Store {
   }
 
   save(a) {
-    // Статью могли удалить, пока переводился её последний кусок.
+    // The article may have been deleted while its last part was being translated.
     if (this.articles.get(a.id) === a) writeAtomic(path.join(this.dir, a.id + '.json'), JSON.stringify(a));
   }
 
@@ -163,7 +163,7 @@ class Store {
       const head = a.blocks[0]?.kind === 'heading' ? a.blocks[0] : null;
       const started = !!a.guide || a.running || text.some((b) => b.dst && b.dst !== b.src);
       const percent = (n, all) => (all ? Math.floor((100 * n) / all) : 100);
-      // Все переводы статьи: открытый сейчас и отложенные.
+      // All translations of the article: the one on view and the ones set aside.
       const spent = (x) => (x?.read ? x.read + x.wrote : 0);
       const langs = started ? [{ lang: a.lang, tokens: spent(a.tokens), n: percent(text.filter((b) => b.dst).length, text.length), running: a.running, title: head?.dst ? plainText(head.dst) : '' }] : [];
       for (const [lang, x] of Object.entries(a.other || {})) {
@@ -178,18 +178,18 @@ class Store {
   }
 }
 
-// Раньше программа называлась Conclusion AI и хранила всё в другой папке. Копируем один раз:
-// статьи, настройки, закладки, словарь и входы на сайты. Старую папку не трогаем.
+// The program used to be called Conclusion AI and kept everything in another folder. Copy once:
+// articles, settings, bookmarks, dictionary and site sign-ins. The old folder is left alone.
 const CACHE = /^(.*Cache|Crashpad|blob_storage|DevToolsActivePort|Singleton.*|lockfile)$/;
 function adoptOldData(from, to) {
   if (fs.existsSync(path.join(to, 'articles')) || !fs.existsSync(path.join(from, 'articles'))) return;
   const part = to + '.part';
   fs.rmSync(part, { recursive: true, force: true });
   const copy = (name) => fs.cpSync(path.join(from, name), path.join(part, name), { recursive: true, filter: (f) => !CACHE.test(path.basename(f)) });
-  // Если прежняя программа открыта, файлы браузера заняты. Тогда входы на сайты не перенесутся, остальное важнее.
+  // If the old program is running, the browser files are locked. Then site sign-ins are not copied, the rest matters more.
   for (const name of fs.readdirSync(from)) if (name !== 'browser') copy(name);
   try { if (fs.existsSync(path.join(from, 'browser'))) copy('browser'); } catch { fs.rmSync(path.join(part, 'browser'), { recursive: true, force: true }); }
-  // Статьи переносим последними: по ним видно, что переезд закончен. Прервали раньше, начнётся заново.
+  // Articles are moved last: they mark the move as finished. If interrupted earlier, it starts again.
   fs.mkdirSync(to, { recursive: true });
   for (const name of fs.readdirSync(part).sort((a, b) => (a === 'articles') - (b === 'articles'))) {
     fs.rmSync(path.join(to, name), { recursive: true, force: true });

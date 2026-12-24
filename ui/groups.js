@@ -1,5 +1,5 @@
 'use strict';
-// Окошко «в какие группы положить». Общее для панели и главной.
+// The "add to groups" dialog. Shared by the toolbar and the home page.
 function pickGroups({ item, groups, checked }, done) {
   const list = el('div', { className: 'picks' });
   const row = (g, on) => el('label', { className: 'check' }, el('input', { type: 'checkbox', value: g.id, checked: on }), g.name);
@@ -25,7 +25,7 @@ function pickGroups({ item, groups, checked }, done) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     try {
-      await add(); // набранное имя без нажатия «Создать» тоже считается
+      await add(); // a typed name counts even without pressing "Create"
       await api('POST', '/api/groups/assign', { ...item, groups: [...list.querySelectorAll(':checked')].map((x) => x.value) });
       d.close();
     } catch (x) { fail(x); }

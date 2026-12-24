@@ -1,0 +1,18 @@
+{
+  "detect": {
+    "en": "The service keeps the data of every tenant in one place, and this is the reason that you have to think about isolation.",
+    "de": "Der Dienst speichert die Daten aller Kunden an einem Ort, und das ist der Grund, warum man sich mit der Isolation beschäftigt.",
+    "pl": "Usługa przechowuje dane w jednym miejscu i to jest powód, że nie można zapomnieć o izolacji, a także o kosztach dla klientów.",
+    "es": "El servicio guarda los datos de todos los clientes en un lugar, y es la razón por la que se habla de aislamiento.",
+    "ru": "Сервис хранит данные всех клиентов в одном месте, и это причина, по которой приходится думать об изоляции.",
+    "uk": "Сервіс зберігає дані всіх клієнтів в одному місці, і це причина, з якої доводиться думати про ізоляцію її даних.",
+    "ja": "このサービスはすべてのテナントのデータを一か所に保存します。だから分離について考える必要があります。詳しく説明します。"
+  },
+  "wrong": {
+    "es": "Los inquilinos suelen beneficiarse de las actualizaciones automáticas del modelo sin personalizaciones por inquilino, y es una ventaja para la mayoría de los clientes.",
+    "ru": "Арендаторы обычно получают обновления модели автоматически, без отдельной настройки для каждого из них.",
+    "en": "Tenants typically benefit from automatic model updates without per-tenant customizations, and this is one of the reasons that it is recommended for them.",
+    "shortRu": "Доверие к агенту",
+    "codeRu": "<code>где</code> run"
+  }
+}
