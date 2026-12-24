@@ -10,7 +10,7 @@ Yes, it is a wrapper around Claude Code and Codex, and that is the point: if you
 - **Terms are marked.** Point at one to see the original, click it to get an explanation.
 - **Original and translation side by side.** Point at a sentence and its pair lights up.
 - **Ask about any passage:** "Simply", "Why", "Example" or your own question.
-- **Everything stays on your computer:** articles, translations, answers, your dictionary.
+- **Your library is on your computer:** articles, translations, answers, dictionary. There is no Readacross server. The text goes only to the model you chose, and a term you click goes to Google.
 
 ## Compared with Google Translate
 
