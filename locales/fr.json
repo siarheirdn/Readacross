@@ -51,7 +51,6 @@
   "read.skipNote": "Cela ne semble pas faire partie de l’article et n’a donc pas été traduit.",
   "read.skipDo": "Traduire",
   "panel.title": "Explications",
-  "panel.hint": "Cliquez sur un paragraphe ou du code, ou sélectionnez quelques mots. L’original s’affichera ici et vous pourrez poser une question.",
   "panel.fragment": "Passage",
   "panel.selected": "Sélection",
   "panel.all": "Toutes les explications",

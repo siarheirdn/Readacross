@@ -51,7 +51,6 @@
   "read.skipNote": "This does not look like part of the article, so it was not translated.",
   "read.skipDo": "Translate",
   "panel.title": "Explanations",
-  "panel.hint": "Click a paragraph or code, or select a few words. The original appears here and you can ask a question.",
   "panel.fragment": "Fragment",
   "panel.selected": "Selection",
   "panel.all": "All explanations",
