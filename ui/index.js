@@ -150,3 +150,28 @@ $('addGroup').onsubmit = (e) => {
 };
 document.addEventListener('library', () => refresh().catch(() => {}));
 refresh().catch((e) => showError(e.message));
+
+// Until Claude Code or Codex is ready, the home page shows how to connect one of them.
+function command(text) {
+  const copy = el('button', { textContent: t('setup.copy') });
+  copy.onclick = attempt(async () => { await navigator.clipboard.writeText(text); copy.textContent = t('setup.copied'); setTimeout(() => { copy.textContent = t('setup.copy'); }, 1500); });
+  return el('div', { className: 'command' }, el('code', { textContent: text }), copy);
+}
+
+async function setup() {
+  const box = $('setup'), { windows, tools } = await api('GET', '/api/setup');
+  box.hidden = tools.some((x) => x.ready);
+  if (!box.hidden) {
+    const again = el('button', { className: 'primary', textContent: t('sub.check') });
+    again.onclick = attempt(async () => { again.disabled = true; again.textContent = t('sub.checking'); try { await setup(); } finally { again.disabled = false; again.textContent = t('sub.check'); } });
+    const card = (x) => el('section', { className: 'card' }, el('strong', { textContent: TOOL_NAMES[x.id] }), el('small', { textContent: t(x.id === 'claude' ? 'setup.planClaude' : 'setup.planCodex') }),
+      ...(x.installed ? [el('p', { className: 'good', textContent: t('setup.installed') })] : [el('p', { textContent: '1. ' + t('setup.install') }), command(x.install)]),
+      el('p', { textContent: (x.installed ? '' : '2. ') + t('setup.login') }), command(x.login),
+      el('p', {}, el('a', { href: x.guide, target: '_blank', rel: 'noreferrer', textContent: t('setup.guide') })));
+    box.replaceChildren(el('h2', { textContent: t('setup.title') }), el('p', { textContent: t('setup.text') }), el('p', { className: 'hint', textContent: t(windows ? 'setup.windows' : 'setup.terminal') }),
+      el('div', { className: 'cards' }, ...tools.map(card)), el('div', { className: 'row' }, again));
+  }
+}
+setup().catch((e) => showError(e.message));
+addEventListener('focus', () => { if (!$('setup').hidden) setup().catch(() => {}); }); // back from the terminal
+document.addEventListener('settings-saved', () => setup().catch(() => {}));

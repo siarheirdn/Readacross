@@ -74,6 +74,7 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
       if (store.settings.ui === id) { store.saveSettings({ ui: 'en' }); onSettings(store.settings, true); }
       return json(i18n.list());
     },
+    'GET setup': async () => json({ windows: process.platform === 'win32', tools: await agent.setup() }),
     'POST subscription': async (_, { provider, path: given }) => json(await agent.subscription(provider, given.trim())),
     'POST test': async (_, { provider, path: given, model }) => json(await agent.test(provider, given.trim(), model)),
     'GET models': async (provider) => json(await agent.models(provider)),

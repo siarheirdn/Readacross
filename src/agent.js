@@ -1,7 +1,7 @@
 'use strict';
 // Runs the installed Claude Code or Codex non-interactively. These programs handle
 // signing in themselves, we never see passwords or tokens.
-const { spawn, execFile } = require('node:child_process');
+const { spawn, execFile, execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -13,6 +13,18 @@ const { t } = require('./i18n');
 const WIN = process.platform === 'win32';
 const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
 
+// A program installed while ours is running is not in our PATH yet: Windows gives a new PATH only
+// to new processes. So read the current one from the registry.
+function registryPath(out, env = process.env) {
+  const value = out.match(/^\s*Path\s+REG_\w+\s+(.+?)\s*$/im)?.[1] || '';
+  const vars = Object.fromEntries(Object.entries(env).map(([k, v]) => [k.toLowerCase(), v]));
+  return value.split(';').map((d) => d.trim().replace(/%([^%]+)%/g, (m, k) => vars[k.toLowerCase()] ?? m)).filter(Boolean);
+}
+function freshPath() {
+  if (!WIN) return [];
+  try { return registryPath(execFileSync('reg', ['query', 'HKCU\\Environment', '/v', 'Path'], { encoding: 'utf8', windowsHide: true, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })); } catch { return []; }
+}
+
 // On Windows npm installs a .cmd wrapper that mangles quotes and empty arguments.
 // The real exe is deeper, and `inner` lists those paths.
 function find(name, inner) {
@@ -22,13 +34,16 @@ function find(name, inner) {
   dirs.push(path.join(home, '.local', 'bin'), path.join(home, '.npm-global', 'bin'));
   if (WIN) dirs.push(path.join(process.env.APPDATA || home, 'npm'), path.join(home, 'scoop', 'shims'));
   else dirs.push('/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.volta', 'bin'));
-  for (const d of dirs) {
-    for (const p of WIN ? [`${name}.exe`, ...inner.map((i) => 'node_modules/' + i)] : [name]) {
-      const full = path.join(d, p);
-      if (isFile(full)) return full;
+  const look = (list) => {
+    for (const d of list) {
+      for (const p of WIN ? [`${name}.exe`, ...inner.map((i) => 'node_modules/' + i)] : [name]) {
+        const full = path.join(d, p);
+        if (isFile(full)) return full;
+      }
     }
-  }
-  return '';
+    return '';
+  };
+  return look(dirs) || look(freshPath());
 }
 
 const cleanURL = (u) => u.trim().replace(/[.,;)\]}/]+$/, '');
@@ -68,6 +83,9 @@ const CAREFUL = ['study', 'translate', 'edit'];
 const claude = {
   title: 'Claude Code',
   login: 'claude auth login',
+  install: WIN ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash',
+  guide: 'https://code.claude.com/docs/en/setup',
+  signedOut: async (bin) => /"loggedIn"\s*:\s*false/.test((await capture(bin, ['auth', 'status'], claude)).out),
   update: 'claude update',
   locate: () => find('claude', ['@anthropic-ai/claude-code/bin/claude.exe']),
   // These are family names: Claude Code picks the latest version of each by itself.
@@ -116,6 +134,9 @@ const codexCheap = new Map();
 const codex = {
   title: 'Codex',
   login: 'codex login',
+  install: WIN ? 'irm https://chatgpt.com/codex/install.ps1 | iex' : 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+  guide: 'https://developers.openai.com/codex/cli',
+  signedOut: async (bin) => { const { out, err } = await capture(bin, ['login', 'status'], codex); return /not logged in/i.test(out + err); },
   update: 'npm install -g @openai/codex@latest',
   locate: () => find('codex', ['x64', 'arm64'].flatMap((arch) => {
     const tail = `@openai/codex-win32-${arch}/vendor/${arch === 'x64' ? 'x86_64' : 'aarch64'}-pc-windows-msvc/bin/codex.exe`;
@@ -323,6 +344,16 @@ class Agent {
     return { version: version.out.match(/\d+(\.\d+)+/)?.[0] || '', login: tool.login, cheapest, asOf, ...plan };
   }
 
+  // setup tells the home page which program is still to be installed or signed in to.
+  // A program that gives no clear answer counts as ready: do not nag without a reason.
+  async setup() {
+    return Promise.all(Object.entries(TOOLS).map(async ([id, tool]) => {
+      const given = this.getSettings()[id].path, bin = given && isFile(given) ? given : tool.locate();
+      const ready = !!bin && !(await tool.signedOut(bin).catch(() => false));
+      return { id, installed: !!bin, ready, install: tool.install, login: tool.login, guide: tool.guide };
+    }));
+  }
+
   // test sends one short request: only that proves that the subscription answers.
   async test(provider, given, model) {
     const started = Date.now();
@@ -416,4 +447,4 @@ class Agent {
   }
 }
 
-module.exports = { Agent, TOOLS, cleanEnv, createParser, cleanURL, readUsage, readWindows };
+module.exports = { Agent, TOOLS, cleanEnv, createParser, cleanURL, registryPath, readUsage, readWindows };

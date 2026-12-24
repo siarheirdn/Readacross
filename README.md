@@ -1,16 +1,67 @@
 # Readacross
 
-A mini-browser that translates articles on any subject into the language you choose, marks the terms and explains them right in the text. It works through Claude Code or Codex and their subscriptions, no API key is needed.
+**Read long, difficult articles in your own language, and understand them.**
+
+![The original on the left, the translation on the right, Google's explanation of a term beside them](docs/side-by-side.webp)
+
+## In one minute
+
+You found a long article on a subject that matters to you. It is in a foreign language and full of terms.
+
+A page translator gives you the words. But "noisy neighbor" can come out as a complaint about the flat next door, the same term can be written in three ways, and what it means is still for you to find out in another tab.
+
+Readacross works like a human translator. **It reads the whole article first**, works out what it is about and decides how to write each term. Then it translates part by part with those notes at hand, and an editor pass compares the result with the original.
+
+Then you read:
+
+- **You see where the difficult words are.** Terms are marked. Point at one to see the original, click it to get an explanation.
+- **You can check any sentence.** Open the original beside the translation, point at a sentence and its pair lights up.
+- **You can ask.** Select a passage and press "Simply", "Why" or "Example", or ask your own question. The answers stay with the article.
+- **Nothing is lost.** Articles, translations, answers and your dictionary of terms are kept on your computer.
+
+> **You need one of two programs: Claude Code or Codex**, with its paid subscription (Claude or ChatGPT). They do the translating, Readacross has no model of its own. If you already have one, there is no API key to get and no separate bill. If not, [setting it up](#set-up) is two commands.
+
+**When you do not need it:** if you only want the gist of a page, the translator in your browser is instant and free. Readacross takes longer and uses your subscription limit. It is for articles you want to understand, not skim.
+
+Ask about any passage, and the answer appears beside it:
+
+![A paragraph, a question about it and the answer in simple words](docs/ask.webp)
+
+Everything you have read is on the home page, in every language you translated it into:
+
+![The home page with a list of articles](docs/home.webp)
+
+The settings show the subscriptions you have and how much of the limits is left:
+
+![Claude Code and Codex in the settings, with their limits](docs/subscriptions.webp)
 
 ## Download
 
-Builds are on the [releases page](https://github.com/siarheirdn/Readacross/releases). They are not signed, so the system warns you on the first start.
+The program itself needs no installer and no Node.js. After downloading it, [connect Claude Code or Codex](#set-up).
 
-- **Windows:** `Readacross.exe` is a single file, nothing to install. It unpacks for a few seconds on every start. If Windows shows a warning, press "More info", then "Run anyway".
-- **macOS:** `Readacross-arm64.dmg` for Apple silicon, `Readacross-x64.dmg` for Intel. Drag the app to Applications. If macOS refuses to open it, run `xattr -dr com.apple.quarantine /Applications/Readacross.app`.
-- **Linux:** make `Readacross.AppImage` executable and run it.
+- **Windows:** [Readacross.exe](https://github.com/siarheirdn/Readacross/releases/latest/download/Readacross.exe). A single file, just start it. It unpacks for a few seconds every time. If Windows shows a warning, press "More info", then "Run anyway".
+- **macOS:** [Apple silicon](https://github.com/siarheirdn/Readacross/releases/latest/download/Readacross-arm64.dmg) or [Intel](https://github.com/siarheirdn/Readacross/releases/latest/download/Readacross-x64.dmg). Drag the app to Applications. If macOS refuses to open it, run `xattr -dr com.apple.quarantine /Applications/Readacross.app`.
+- **Linux:** [Readacross.AppImage](https://github.com/siarheirdn/Readacross/releases/latest/download/Readacross.AppImage). Make it executable and run it.
 
-The computer needs Claude Code or Codex, signed in. The settings show whether they are ready.
+The warnings appear because the builds are not signed. Older versions are on the [releases page](https://github.com/siarheirdn/Readacross/releases).
+
+## Set up
+
+Readacross translates with Claude Code or Codex. **One of them is enough.** While neither is ready, the home page shows these same steps with buttons to copy the commands.
+
+Open PowerShell on Windows, or Terminal on macOS and Linux.
+
+**Claude Code**, for a paid Claude plan (Pro, Max, Team or Enterprise; the free plan does not include it):
+
+1. Install. Windows: `irm https://claude.ai/install.ps1 | iex`. macOS and Linux: `curl -fsSL https://claude.ai/install.sh | bash`
+2. Open a new window and sign in: `claude auth login`
+
+**Codex**, for a ChatGPT plan that includes it (Plus, Pro, Business, Edu or Enterprise):
+
+1. Install. Windows: `irm https://chatgpt.com/codex/install.ps1 | iex`. macOS and Linux: `curl -fsSL https://chatgpt.com/codex/install.sh | sh`
+2. Open a new window and sign in: `codex login`
+
+Then return to Readacross and press "Check again". The gear button opens the settings, where you choose between the two and see the limits that are left. If a command does not work, see the official guides: [Claude Code](https://code.claude.com/docs/en/setup), [Codex](https://developers.openai.com/codex/cli).
 
 ## How to use
 
@@ -62,8 +113,8 @@ Node.js 22.12 or newer is needed.
 
 Every push to `main` is tested and built for Windows, macOS and Linux. To make a release, set the version in `package.json`, commit, then push a tag with the same number:
 
-    git tag v0.16.0
-    git push origin v0.16.0
+    git tag v0.17.0
+    git push origin v0.17.0
 
 GitHub builds the program and prepares a draft release with the files. Check it and press "Publish release".
 
