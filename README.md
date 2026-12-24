@@ -1,15 +1,17 @@
 # Readacross
 
-**Read long, difficult articles in your own language, using the Claude or ChatGPT subscription you already have.**
+**Translates difficult articles, and explains the hard parts while you read.**
+
+1. **It does not translate head-on.** It reads the whole article first, works out what it is about and how to write each term, then translates and checks the result against the original.
+2. **You do not get stuck.** Click a term and get an explanation. Select a passage and have it said in simpler words, or ask your own question. No copying into a chat or a search, no losing your place.
 
 ![The original on the left, the translation on the right, an explanation of a term beside them](docs/side-by-side.webp)
 
-Yes, it is a wrapper around Claude Code and Codex, and that is the point: if you already pay for one of them, it can translate your articles better than a page translator, with no API key and no extra bill.
+It is a wrapper around Claude Code and Codex, and that is the point: it runs on the Claude or ChatGPT subscription you already have, with no API key and no extra bill.
 
-- **It reads the whole article first**, decides how to write each term, then translates part by part and checks the result against the original.
-- **Terms are marked.** Point at one to see the original, click it to get an explanation.
+Also:
+
 - **Original and translation side by side.** Point at a sentence and its pair lights up.
-- **Ask about any passage:** "Simply", "Why", "Example" or your own question.
 - **Your library is on your computer:** articles, translations, answers, dictionary. There is no Readacross server. The text goes only to the model you chose, and a term you click goes to Google.
 
 ## Compared with Google Translate
