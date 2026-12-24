@@ -2,7 +2,7 @@
 
 **Translates difficult articles, and explains the hard parts while you read.**
 
-1. **It does not translate head-on.** It reads the whole article first, works out what it is about and how to write each term, then translates and checks the result against the original.
+1. **It understands before it translates.** It reads the whole article first, works out what it is about and how to write each term, then translates and checks the result against the original.
 2. **You do not get stuck.** Click a term and get an explanation. Select a passage and have it said in simpler words, or ask your own question. No copying into a chat or a search, no losing your place.
 
 ![The original on the left, the translation on the right, an explanation of a term beside them](docs/side-by-side.webp)
