@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Readacross</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="reader">
+<header class="bar">
+  <button type="button" id="way" aria-controls="start" data-t-title="read.way"></button>
+  <button type="button" id="redo" data-t="read.again" hidden></button>
+  <div class="views" id="views" role="group">
+    <button type="button" data-view="translation" data-t="view.translation"></button><button type="button" data-view="original" data-t="view.original"></button><button type="button" data-view="both" data-t="view.both"></button>
+  </div>
+  <button type="button" class="link" id="site" data-t="read.source"></button>
+  <span class="gap"></span>
+  <button id="run" hidden></button>
+  <button type="button" id="notes" aria-controls="panel"></button>
+</header>
+<form id="start" class="start" hidden>
+  <div id="ready" class="row" hidden></div>
+  <label><span data-t="home.target"></span> <select id="target"></select></label>
+  <button class="primary" data-t="start.button"></button>
+  <button type="button" id="again" data-t="read.again" hidden></button>
+  <small id="info"></small>
+  <small id="spent"></small>
+</form>
+<p id="error" class="error" role="alert" hidden></p>
+<div class="cols">
+  <article id="text"></article>
+  <aside id="panel"></aside>
+</div>
+<footer id="progress" hidden>
+  <progress id="done"></progress>
+  <span id="status" role="status"></span>
+  <span id="tokens"></span>
+</footer>
+<script src="locale.js"></script>
+<script src="common.js"></script>
+<script src="extract.js"></script>
+<script src="pairs.js"></script>
+<script src="read.js"></script>
+</body>
+</html>

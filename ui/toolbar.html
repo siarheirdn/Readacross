@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Readacross</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="toolbar">
+<div id="tabs"><div id="strip" role="tablist"></div><button type="button" id="newTab" data-t-title="tabs.new"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button></div>
+<form id="bar">
+  <button type="button" id="back" data-t-title="menu.back"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+  <button type="button" id="forward" data-t-title="menu.forward"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+  <button type="button" id="reload" data-t-title="menu.reload"><svg viewBox="0 0 16 16"><path class="r" d="M13 8a5 5 0 1 1-1.5-3.5M13 2v3h-3"/><path class="s" d="m4 4 8 8m0-8-8 8"/></svg></button>
+  <input id="address" type="text" data-t-placeholder="bar.address" spellcheck="false" autocomplete="off">
+  <button type="button" id="bookmark" data-t-title="menu.bookmark"><svg viewBox="0 0 16 16"><path d="m8 2 1.8 3.8 4.2.6-3 2.9.7 4.2L8 11.5l-3.7 2 .7-4.2-3-2.9 4.2-.6z"/></svg></button>
+  <button type="button" id="groups" data-t-title="menu.groups"><svg viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 2H14v6.5H2zM8 8.5v3M6.5 10h3"/></svg></button>
+  <button type="button" id="save" data-t-title="menu.save"><svg viewBox="0 0 16 16"><path class="r" d="M8 2v8M4.5 7 8 10.5 11.5 7M2.5 13.5h11"/><path class="s" d="m3 8.5 3.5 3.5L13 4.5"/></svg></button>
+  <button type="button" id="print" data-t-title="menu.print"><svg viewBox="0 0 16 16"><path d="M4.5 6V2.5h7V6M4.5 11.5h-2V6h11v5.5h-2M4.5 9.5h7v4h-7z"/></svg></button>
+  <button type="button" id="menu" data-t-title="nav.settings"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.1"/><path d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2"/><circle cx="8" cy="8" r="4.5"/></svg></button>
+</form>
+<div id="go">
+  <label class="to"><span data-t="bar.target"></span> <select id="lang"></select></label>
+  <button type="button" id="translate" class="primary" data-t="bar.prepare" data-t-title="bar.prepareHint"></button>
+</div>
+<script src="locale.js"></script>
+<script src="common.js"></script>
+<script src="toolbar.js"></script>
+</body>
+</html>

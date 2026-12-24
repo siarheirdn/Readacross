@@ -1,0 +1,528 @@
+'use strict';
+// Окно мини-браузера: вкладки, панель и всплывающее окошко групп. Сайты живут в
+// отдельной сессии без доступа к программе, свои страницы открываются по app://.
+const { BaseWindow, WebContentsView, Menu, app, clipboard, dialog, nativeTheme } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { toURL } = require('./address');
+const { isWeb, FILE_TYPES } = require('./library');
+const { googleURL, isGoogle } = require('./google');
+const { readJSON, writeAtomic } = require('./store');
+const { plainText, termKey } = require('./text');
+const { t } = require('./i18n');
+
+const APP = 'app://readacross/';
+const BAR = 88; // вкладки и адрес
+const GO = 44; // полоска перевода под ними
+const SIDE_HEAD = 42;
+const SIDE_FOLDED = 40; // ширина свёрнутой панели Google
+
+// Выполняется внутри веб-страницы в отдельном от её скриптов окружении.
+// Если что-то выделено, берёт только выделенное.
+function snapshot() {
+  const s = getSelection();
+  if (s.toString().trim().length > 200) {
+    const box = document.createElement('div');
+    for (let i = 0; i < s.rangeCount; i++) box.append(s.getRangeAt(i).cloneContents());
+    return { url: location.href, title: document.title, html: box.innerHTML, raw: true };
+  }
+  return { url: location.href, title: document.title, html: document.documentElement.outerHTML, raw: false };
+}
+
+class Browser {
+  constructor({ store, library, web, dir }) {
+    Object.assign(this, { store, library, web, tabs: [], closed: [], nextID: 1, overlay: null, side: null, flash: '' });
+    this.sessionFile = path.join(dir, 'tabs.json');
+    this.win = new BaseWindow({ width: 1360, height: 900, minWidth: 720, minHeight: 420, title: `Readacross ${app.getVersion()}`, backgroundColor: nativeTheme.shouldUseDarkColors ? '#14191c' : '#fbfcfc' });
+    this.bar = new WebContentsView({ webPreferences: { preload: path.join(__dirname, 'toolbar-preload.js') } });
+    this.win.contentView.addChildView(this.bar);
+    this.win.on('resize', () => this.layout());
+    this.win.on('closed', () => { for (const v of [this.bar, this.overlay, this.side?.head, this.side?.view, ...this.tabs.map((x) => x.view)]) v?.webContents.close(); });
+    this.contextMenu(this.bar.webContents);
+    this.bar.webContents.on('did-finish-load', () => this.state());
+  }
+
+  // open восстанавливает вкладки прошлого раза. Страницы грузятся, только когда на них перейдут.
+  open(api) {
+    this.api = api;
+    this.bar.webContents.loadURL(APP + 'toolbar.html');
+    const saved = readJSON(this.sessionFile);
+    this.add({ kind: 'home' }, { activate: false });
+    for (const s of saved?.tabs || []) {
+      if (s.kind === 'web' && isWeb(s.url)) this.add({ kind: 'web', url: s.url, title: s.title }, { activate: false });
+      if (s.kind === 'article' && this.store.get(s.article)) this.add({ kind: 'article', article: s.article, title: s.title }, { activate: false });
+      if (s.kind === 'file' && this.library.files.some((f) => f.id === s.file)) this.add({ kind: 'file', file: s.file, title: s.title }, { activate: false });
+    }
+    this.activate((this.tabs[saved?.active] || this.tabs[0]).id);
+    this.ready = true;
+  }
+
+  get active() { return this.tabs.find((x) => x.id === this.activeID); }
+
+  get home() { return this.tabs[0]; }
+
+  get wc() { return this.active?.view?.webContents; }
+
+  // ---- вкладки
+  add(tab, { activate = true, after } = {}) {
+    tab = { title: '', icon: '', ...tab, id: this.nextID++, view: null };
+    const i = after ? this.tabs.indexOf(after) + 1 : this.tabs.length;
+    this.tabs.splice(i || this.tabs.length, 0, tab);
+    if (activate) this.activate(tab.id); else this.state();
+    return tab;
+  }
+
+  activate(id) {
+    const tab = this.tabs.find((x) => x.id === id);
+    if (!tab) return;
+    this.activeID = id;
+    this.load(tab);
+    this.layout();
+    if (tab.view) tab.view.webContents.focus();
+    if (tab.kind === 'home') this.tell(tab, 'library');
+    this.state();
+  }
+
+  close(id) {
+    const i = this.tabs.findIndex((x) => x.id === id);
+    if (i < 1) return; // домик не закрывается
+    const [tab] = this.tabs.splice(i, 1);
+    if (tab.url || tab.article || tab.file) this.closed.push({ kind: tab.kind, url: tab.url, article: tab.article, file: tab.file, title: tab.title });
+    this.drop(tab);
+    if (this.activeID === id) this.activate((this.tabs[i] || this.tabs[i - 1]).id); else this.state();
+  }
+
+  reopen() {
+    const tab = this.closed.pop();
+    if (tab && (tab.kind !== 'article' || this.store.get(tab.article))) this.add(tab);
+  }
+
+  step(d) { this.activate(this.tabs[(this.tabs.indexOf(this.active) + d + this.tabs.length) % this.tabs.length].id); }
+
+  drop(tab) {
+    if (this.side?.tab === tab) this.closeSide();
+    if (!tab.view) return;
+    this.win.contentView.removeChildView(tab.view);
+    tab.view.webContents.close();
+    tab.view = null;
+  }
+
+  // load создаёт страницу вкладки, если её ещё нет.
+  load(tab) {
+    if (tab.view) return;
+    const web = tab.kind === 'web' || tab.kind === 'file';
+    let url = tab.url;
+    if (tab.kind === 'home') url = APP + 'index.html';
+    if (tab.kind === 'article') url = tab.inbox ? `${APP}import.html?inbox=${tab.inbox}` : `${APP}read.html?id=${tab.article}`;
+    if (tab.kind === 'file') url = pathToFileURL(this.library.files.find((f) => f.id === tab.file)?.path || '').href;
+    if (!url) return; // новая пустая вкладка ждёт адреса
+    tab.view = new WebContentsView(web ? { webPreferences: { session: this.web } } : {});
+    this.win.contentView.addChildView(tab.view, 0);
+    if (web) this.watchWeb(tab); else this.watchApp(tab);
+    this.contextMenu(tab.view.webContents, tab);
+    tab.view.webContents.loadURL(url).catch(() => {}); // об ошибке скажет did-fail-load
+  }
+
+  // Перевод предлагаем, только когда есть что переводить: открыта страница или в строке набран её адрес.
+  // На статье язык выбирают в ней самой.
+  canOffer(url) { return !!this.active && this.active.kind !== 'article' && (this.typed || (this.active.kind === 'web' && isWeb(url))); }
+
+  layout() {
+    const { width, height } = this.win.getContentBounds();
+    const top = BAR + (this.offer ? GO : 0);
+    const h = Math.max(0, height - top);
+    const folded = !!this.side?.folded;
+    const side = !this.side || this.side.tab !== this.active ? 0 : folded ? SIDE_FOLDED : Math.round(Math.min(Math.max(width * 0.42, 380), 640));
+    this.bar.setBounds({ x: 0, y: 0, width, height: top });
+    for (const x of this.tabs) {
+      x.view?.setBounds({ x: 0, y: top, width: x === this.active ? width - side : width, height: h });
+      x.view?.setVisible(x === this.active);
+    }
+    if (this.side) {
+      this.side.head.setBounds({ x: width - side, y: top, width: side, height: folded ? h : SIDE_HEAD });
+      this.side.view.setBounds({ x: width - side, y: top + SIDE_HEAD, width: side, height: Math.max(0, h - SIDE_HEAD) });
+      this.side.head.setVisible(side > 0);
+      this.side.view.setVisible(side > 0 && !folded);
+    }
+    this.overlay?.setBounds({ x: 0, y: 0, width, height });
+  }
+
+  // ---- что открыть
+  openURL(url, { background = false, after = this.active, title = url } = {}) {
+    if (!isWeb(url)) return null;
+    return this.add({ kind: 'web', url, title }, { activate: !background, after: after === this.home ? undefined : after });
+  }
+
+  openRef(ref, { background = false } = {}) {
+    const [kind, id] = ref.split(':');
+    if (kind === 'bookmark') { const b = this.library.bookmarks.find((x) => x.id === id); if (b) this.openURL(b.url, { background, title: b.title }); return; }
+    const key = kind === 'article' ? 'article' : 'file';
+    const old = this.tabs.find((x) => x[key] === id);
+    if (old) { if (!background) this.activate(old.id); return; }
+    const item = kind === 'article' ? this.store.get(id) : this.library.files.find((f) => f.id === id);
+    if (!item) return;
+    if (kind === 'file' && !require('node:fs').existsSync(item.path)) throw new Error(t('error.noFile', { file: item.path }));
+    this.add({ kind, [key]: id, title: item.blocks?.[0]?.dst ? plainText(item.blocks[0].dst) : item.title }, { activate: !background });
+  }
+
+  showHome(page = '') {
+    this.activate(this.home.id);
+    if (page) this.home.view.webContents.loadURL(APP + page).catch(() => {});
+  }
+
+  // Введённый адрес открывается в той же вкладке, если это сайт, иначе в новой.
+  go(text) {
+    const url = toURL(text), tab = this.active;
+    if (!url) return null;
+    if (tab.kind !== 'web') return this.openURL(url);
+    tab.prepare = false;
+    tab.url = url;
+    if (tab.view) tab.view.webContents.loadURL(url).catch(() => {}); else this.activate(tab.id);
+    return tab;
+  }
+
+  // ---- подготовка к переводу
+  prepare(text) {
+    const url = toURL(text), tab = this.active;
+    if (!url || this.busy) return;
+    if (tab.kind === 'article' && url === this.store.get(tab.article)?.url) { this.tell(tab, 'choose'); return; }
+    if (tab.kind === 'web' && tab.view && url === tab.view.webContents.getURL()) {
+      if (tab.view.webContents.isLoadingMainFrame()) { tab.prepare = true; this.state(); } else this.grab(tab);
+      return;
+    }
+    // Страница нужна только ради статьи, поэтому потом статья займёт её же вкладку.
+    const next = this.go(url);
+    next.prepare = 'replace';
+    this.state();
+  }
+
+  async grab(tab, replace = false) {
+    this.busy = true;
+    this.state();
+    try {
+      const shot = await tab.view.webContents.executeJavaScriptInIsolatedWorld(999, [{ code: `(${snapshot})()` }]);
+      const inbox = this.api.addPage(shot);
+      if (replace && this.tabs.includes(tab)) {
+        this.drop(tab);
+        Object.assign(tab, { kind: 'article', inbox, url: '', icon: '', title: shot.title });
+        if (tab === this.active) this.activate(tab.id); else this.load(tab);
+        this.layout();
+      } else this.add({ kind: 'article', inbox, title: shot.title }, { after: tab });
+    } catch (e) { this.warn(t('dialog.cantRead'), e.message); }
+    this.busy = false;
+    this.state();
+  }
+
+  // ---- закладки, группы, сохранение, печать
+  // itemOf описывает вкладку так, как её понимает библиотека.
+  itemOf(tab = this.active) {
+    if (tab.kind === 'article' && tab.article) return { ref: 'article:' + tab.article, title: tab.title };
+    if (tab.kind === 'file') return { ref: 'file:' + tab.file, title: tab.title };
+    const url = tab.kind === 'web' && tab.view?.webContents.getURL();
+    if (!isWeb(url)) return null;
+    const b = this.library.bookmarkOf(url);
+    return { ref: b && 'bookmark:' + b.id, url, title: tab.title || url };
+  }
+
+  toggleBookmark() {
+    const tab = this.active;
+    const item = tab.kind === 'article' ? { url: this.store.get(tab.article)?.url, title: tab.title } : this.itemOf();
+    if (!item?.url) return;
+    const b = this.library.bookmarkOf(item.url);
+    if (b) this.library.remove('bookmark', b.id); else this.library.addBookmark(item.url, item.title);
+    this.state();
+  }
+
+  pickGroups() { if (this.itemOf()) this.openOverlay('pick.html'); }
+
+  // openOverlay показывает своё окошко поверх всего окна.
+  openOverlay(page) {
+    if (this.overlay) return;
+    this.overlay = new WebContentsView();
+    this.overlay.setBackgroundColor('#00000000');
+    this.win.contentView.addChildView(this.overlay);
+    this.layout();
+    this.overlay.webContents.loadURL(APP + page);
+    this.overlay.webContents.focus();
+  }
+
+  closeOverlay() {
+    const v = this.overlay;
+    if (!v) return;
+    this.overlay = null;
+    this.win.contentView.removeChildView(v);
+    v.webContents.close();
+    this.state();
+  }
+
+  // ---- пояснения от Google в боковой панели
+  explain(term) {
+    const tab = this.active, a = this.store.get(tab.article);
+    if (!a || !term.trim()) return;
+    if (!this.side) {
+      const head = new WebContentsView(), view = new WebContentsView({ webPreferences: { session: this.web } });
+      this.side = { head, view };
+      for (const v of [head, view]) this.win.contentView.addChildView(v, 0);
+      head.webContents.loadURL(APP + 'side.html');
+      const p = view.webContents;
+      // Источники из ответа открываются обычной вкладкой, а сама панель остаётся на Google.
+      p.on('will-navigate', (e) => { if (!isGoogle(e.url)) { e.preventDefault(); this.openURL(e.url); } });
+      p.setWindowOpenHandler(({ url, disposition }) => { this.openURL(url, { background: disposition === 'background-tab' }); return { action: 'deny' }; });
+      p.on('did-fail-load', (_, code, text, url, main) => { if (main && code !== -3) this.warn(t('dialog.cantOpen'), `${url}\n${text}`); });
+      this.contextMenu(p, null, true);
+    }
+    Object.assign(this.side, { tab, term: term.trim(), lang: a.lang, folded: false });
+    this.side.view.webContents.loadURL(googleURL(term.trim(), a.title, a.lang)).catch(() => {});
+    this.sideChanged();
+  }
+
+  sideChanged() {
+    this.side.head.webContents.executeJavaScript("document.dispatchEvent(new CustomEvent('side'))").catch(() => {});
+    this.layout();
+  }
+
+  foldSide() { if (this.side) { this.side.folded = !this.side.folded; this.sideChanged(); } }
+
+  closeSide() {
+    const s = this.side;
+    if (!s) return;
+    this.side = null;
+    for (const v of [s.head, s.view]) { this.win.contentView.removeChildView(v); v.webContents.close(); }
+    this.layout();
+  }
+
+  // keepSelection кладёт в словарь то, что человек сам выделил в ответе.
+  async keepSelection() {
+    const s = this.side;
+    const text = String(await s.view.webContents.executeJavaScriptInIsolatedWorld(999, [{ code: 'getSelection().toString()' }]) || '').trim().slice(0, 6000);
+    if (!text) throw new Error(t('side.nothing'));
+    const links = [{ title: 'Google', url: s.view.webContents.getURL() }];
+    this.store.setTerm(s.lang, s.term, { text, links });
+    const a = this.store.get(s.tab.article);
+    if (a) { a.terms[termKey(s.term)] = { text, here: '', links }; this.store.save(a); }
+    this.tellAll('terms');
+  }
+
+  async save() {
+    const tab = this.active, wc = this.wc;
+    if (!wc || !this.itemOf()) return;
+    const article = tab.kind === 'article';
+    const name = (tab.title || 'page').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 100) || 'page';
+    const page = article ? { name: t('save.article'), extensions: ['html'] } : { name: t('save.page'), extensions: ['mhtml'] };
+    const { filePath } = await dialog.showSaveDialog(this.win, { title: t('menu.save'), defaultPath: `${name}.${page.extensions[0]}`, filters: [page, { name: 'PDF', extensions: ['pdf'] }] });
+    if (!filePath) return;
+    try {
+      const ext = path.extname(filePath).toLowerCase();
+      if (ext === '.pdf') await fs.writeFile(filePath, await wc.printToPDF({ printBackground: true, generateDocumentOutline: true, generateTaggedPDF: true }));
+      else if (article) await fs.writeFile(filePath, await this.withImages(await wc.executeJavaScript('exportArticle()')));
+      else await wc.savePage(filePath, 'MHTML');
+      this.library.addFile(filePath, tab.title);
+      this.flash = 'saved';
+      this.state();
+      setTimeout(() => { this.flash = ''; this.state(); }, 2500);
+    } catch (e) { this.warn(t('dialog.cantSave'), e.message); }
+  }
+
+  // withImages вкладывает картинки в файл, чтобы он открывался и без интернета.
+  async withImages(html) {
+    const found = [...new Set([...html.matchAll(/<img src="(https?:[^"]+)"/g)].map((m) => m[1]))].slice(0, 80);
+    const got = new Map(await Promise.all(found.map(async (src) => {
+      try {
+        const r = await this.web.fetch(src.replace(/&amp;/g, '&'), { signal: AbortSignal.timeout(15_000) });
+        const type = r.headers.get('content-type') || '';
+        if (!r.ok || !type.startsWith('image/')) return [src, src];
+        const data = Buffer.from(await r.arrayBuffer());
+        return [src, data.length > 10 << 20 ? src : `data:${type.split(';')[0]};base64,${data.toString('base64')}`];
+      } catch { return [src, src]; } // останется ссылка на сайт
+    })));
+    return html.replace(/<img src="(https?:[^"]+)"/g, (m, src) => `<img src="${got.get(src) || src}"`);
+  }
+
+  print() {
+    if (!this.itemOf()) return;
+    this.wc.print({ printBackground: true }, (ok, why) => { if (!ok && !/cancel/i.test(why)) this.warn(t('dialog.cantPrint'), why); });
+  }
+
+  // ---- связь с панелью и своими страницами
+  state() {
+    if (!this.bar || this.bar.webContents.isDestroyed()) return;
+    const tab = this.active, wc = this.wc, h = wc?.navigationHistory;
+    const url = !tab ? '' : tab.kind === 'web' ? wc?.getURL() || tab.url || '' : tab.kind === 'article' ? this.store.get(tab.article)?.url || '' : tab.kind === 'file' ? this.library.files.find((f) => f.id === tab.file)?.path || '' : '';
+    const offer = this.canOffer(url);
+    if (offer !== !!this.offer) { this.offer = offer; this.layout(); }
+    this.bar.webContents.send('state', {
+      offer,
+      tabs: this.tabs.map((x) => ({ id: x.id, kind: x.kind, title: x.title || (x.kind === 'web' && !x.url ? t('tabs.new') : x.url || ''), icon: x.icon, loading: !!x.view?.webContents.isLoadingMainFrame() })),
+      active: this.activeID, kind: tab?.kind, url, target: this.store.settings.target,
+      loading: !!wc?.isLoadingMainFrame(), busy: !!(this.busy || tab?.prepare),
+      back: !!h?.canGoBack() && tab.kind !== 'article', forward: !!h?.canGoForward() && tab.kind !== 'article',
+      item: !!(tab && this.itemOf()), bookmarked: !!this.library.bookmarkOf(url), canBookmark: isWeb(url), flash: this.flash,
+    });
+    if (this.ready) writeAtomic(this.sessionFile, JSON.stringify({ active: this.tabs.indexOf(tab), tabs: this.tabs.map(({ kind, url: u, article, file, title }) => ({ kind, url: u, article, file, title })) }));
+  }
+
+  // tell сообщает своей странице о событии: данные в нём только наши.
+  tell(tab, name, detail = null) {
+    if (tab.kind === 'web' || tab.kind === 'file') return;
+    tab.view?.webContents.executeJavaScript(`document.dispatchEvent(new CustomEvent(${JSON.stringify(name)}, { detail: ${JSON.stringify(detail)} }))`).catch(() => {});
+  }
+
+  tellAll(name, detail) { for (const x of this.tabs) this.tell(x, name, detail); }
+
+  reloadOwn() { for (const v of [this.bar, this.side?.head, ...this.tabs.filter((x) => x.kind === 'home' || x.kind === 'article').map((x) => x.view)]) v?.webContents.reload(); }
+
+  articleGone(id) { for (const x of this.tabs.filter((y) => y.article === id)) { this.close(x.id); this.closed.pop(); } }
+
+  warn(message, detail) { dialog.showMessageBox(this.win, { type: 'warning', message, detail, title: 'Readacross' }); }
+
+  watchWeb(tab) {
+    const p = tab.view.webContents;
+    const state = () => this.state();
+    for (const ev of ['did-start-loading', 'did-stop-loading']) p.on(ev, state);
+    const moved = () => {
+      if (tab.kind === 'web') { tab.url = p.getURL(); this.library.visit(tab.url, tab.title = p.getTitle() || tab.url); }
+      state();
+    };
+    p.on('did-navigate', () => { tab.icon = ''; moved(); });
+    p.on('did-navigate-in-page', (_, url, main) => { if (main) moved(); });
+    p.on('page-title-updated', (_, title) => { if (tab.kind === 'web') { tab.title = title; this.library.retitle(p.getURL(), title); } state(); });
+    p.on('page-favicon-updated', (_, icons) => { tab.icon = icons.find(isWeb) || ''; state(); });
+    p.on('did-finish-load', () => {
+      if (!tab.prepare) return;
+      // Многие сайты дорисовывают текст скриптами уже после загрузки.
+      setTimeout(() => {
+        if (!tab.prepare || !tab.view || p.isDestroyed() || p.isLoadingMainFrame()) return;
+        const replace = tab.prepare === 'replace';
+        tab.prepare = false;
+        this.grab(tab, replace);
+      }, 1200);
+    });
+    p.on('did-fail-load', (_, code, text, url, main) => {
+      if (!main || code === -3) return; // -3: загрузку прервал сам пользователь или переход
+      tab.prepare = false;
+      this.state();
+      this.warn(t('dialog.cantOpen'), `${url}\n${text}`);
+    });
+    p.on('will-navigate', (e) => { if (!isWeb(e.url)) e.preventDefault(); });
+    p.setWindowOpenHandler(({ url, disposition }) => {
+      this.openURL(url, { background: disposition === 'background-tab', after: tab });
+      return { action: 'deny' };
+    });
+  }
+
+  watchApp(tab) {
+    const r = tab.view.webContents;
+    const seen = () => {
+      const u = new URL(r.getURL() || APP);
+      if (tab.kind === 'article' && u.pathname === '/read.html') Object.assign(tab, { article: u.searchParams.get('id'), inbox: '' });
+      this.state();
+    };
+    for (const ev of ['did-navigate', 'did-navigate-in-page', 'did-stop-loading']) r.on(ev, seen);
+    r.on('page-title-updated', (_, title) => { if (tab.kind === 'article' && title !== 'Readacross') tab.title = title; this.state(); });
+    r.on('will-navigate', (e) => {
+      if (!e.url.startsWith(APP)) { e.preventDefault(); return; }
+      // Со страницы статьи на главную и в словарь ведёт вкладка «Домик».
+      const page = e.url.slice(APP.length);
+      if (tab.kind === 'article' && /^(index|terms)\.html/.test(page)) { e.preventDefault(); this.showHome(page); }
+    });
+    r.setWindowOpenHandler(({ url, disposition }) => {
+      this.openURL(url, { background: disposition === 'background-tab', after: tab });
+      return { action: 'deny' };
+    });
+  }
+
+  contextMenu(wc, tab, side) {
+    wc.on('context-menu', (_, p) => {
+      const items = [], line = { type: 'separator' };
+      if (isWeb(p.linkURL)) {
+        items.push({ label: t('menu.openLink'), click: () => this.openURL(p.linkURL, { background: true }) },
+          { label: t('menu.translateLink'), click: () => { const x = this.openURL(p.linkURL); if (x) { x.prepare = 'replace'; this.state(); } } },
+          { label: t('menu.bookmarkLink'), click: () => { this.library.addBookmark(p.linkURL, p.linkText); this.state(); } },
+          { label: t('menu.copyLink'), click: () => clipboard.writeText(p.linkURL) }, line);
+      }
+      if (p.isEditable) items.push({ role: 'cut', label: t('menu.cut') });
+      if (p.isEditable || p.selectionText) items.push({ role: 'copy', label: t('menu.copy') });
+      if (p.isEditable) items.push({ role: 'paste', label: t('menu.paste') });
+      items.push({ role: 'selectAll', label: t('menu.selectAll') });
+      if (side && p.selectionText.trim()) items.push(line, { label: t('side.keep'), click: () => this.keepSelection().catch((e) => this.warn(e.message)) });
+      if (tab && this.itemOf(tab)) {
+        items.push(line);
+        if (tab.kind === 'web') items.push({ label: t(p.selectionText.trim().length > 200 ? 'menu.translateSelection' : 'menu.translatePage'), click: () => this.grab(tab) });
+        items.push({ label: t('menu.groups'), click: () => this.pickGroups() }, { label: t('menu.save'), click: () => this.save() }, { label: t('menu.print'), click: () => this.print() });
+      }
+      Menu.buildFromTemplate(items).popup({ window: this.win });
+    });
+  }
+
+  zoom(d) { const w = this.wc; w?.setZoomLevel(d ? Math.max(-3, Math.min(5, w.getZoomLevel() + d)) : 0); }
+
+  focusAddress() { this.bar.webContents.focus(); this.bar.webContents.send('focus-address'); }
+
+  newTab() { this.add({ kind: 'web', url: '' }); this.focusAddress(); }
+
+  menu() {
+    const mac = process.platform === 'darwin';
+    const item = (key, accelerator, click, more) => ({ label: t(key), accelerator, click, ...more });
+    return Menu.buildFromTemplate([
+      ...(mac ? [{ role: 'appMenu' }] : []),
+      { label: t('menu.file'), submenu: [
+        item('tabs.new', 'CmdOrCtrl+T', () => this.newTab()), item('tabs.close', 'CmdOrCtrl+W', () => this.close(this.activeID)), item('tabs.reopen', 'CmdOrCtrl+Shift+T', () => this.reopen()),
+        { type: 'separator' }, item('menu.save', 'CmdOrCtrl+S', () => this.save()), item('menu.print', 'CmdOrCtrl+P', () => this.print()),
+      ] },
+      { label: t('menu.edit'), submenu: ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].map((r) => ({ role: r, label: t('menu.' + r) })) },
+      { label: t('menu.page'), submenu: [
+        item('menu.address', 'CmdOrCtrl+L', () => this.focusAddress()), item('nav.settings', 'CmdOrCtrl+,', () => this.openOverlay('settings.html')), item('menu.bookmark', 'CmdOrCtrl+D', () => this.toggleBookmark()), item('menu.groups', 'CmdOrCtrl+G', () => this.pickGroups()),
+        { type: 'separator' },
+        item('menu.reload', 'CmdOrCtrl+R', () => this.wc?.reload()),
+        item('menu.back', mac ? 'Cmd+[' : 'Alt+Left', () => this.actions.back()), item('menu.forward', mac ? 'Cmd+]' : 'Alt+Right', () => this.actions.forward()),
+        item('tabs.next', 'Ctrl+Tab', () => this.step(1)), item('tabs.previous', 'Ctrl+Shift+Tab', () => this.step(-1)),
+        ...Array.from({ length: 9 }, (_, i) => ({ label: String(i + 1), visible: false, accelerator: `CmdOrCtrl+${i + 1}`, click: () => { const x = i === 8 ? this.tabs.at(-1) : this.tabs[i]; if (x) this.activate(x.id); } })),
+        { type: 'separator' },
+        item('menu.zoomIn', 'CmdOrCtrl+Plus', () => this.zoom(0.5)), item('menu.zoomIn', 'CmdOrCtrl+=', () => this.zoom(0.5), { visible: false }),
+        item('menu.zoomOut', 'CmdOrCtrl+-', () => this.zoom(-0.5)), item('menu.zoomReset', 'CmdOrCtrl+0', () => this.zoom(0)),
+        { type: 'separator' }, item('menu.devtools', 'F12', () => this.wc?.openDevTools({ mode: 'detach' })),
+      ] },
+    ]);
+  }
+
+  // Команды панели. Их список и есть всё, что панель может попросить.
+  actions = {
+    open: (text) => this.go(text),
+    prepare: (text) => this.prepare(text),
+    typed: (on) => { this.typed = on === true; this.state(); },
+    target: (lang) => { this.store.saveSettings({ target: lang }); this.state(); this.tellAll('target', this.store.settings.target); },
+    back: () => { if (this.active.kind !== 'article') this.wc?.navigationHistory.goBack(); },
+    forward: () => { if (this.active.kind !== 'article') this.wc?.navigationHistory.goForward(); },
+    reload: () => {
+      if (this.wc?.isLoadingMainFrame()) { this.active.prepare = false; this.wc.stop(); this.state(); } else this.wc?.reload();
+    },
+    activate: (id) => this.activate(id),
+    close: (id) => this.close(id),
+    newTab: () => this.newTab(),
+    bookmark: () => this.toggleBookmark(),
+    groups: () => this.pickGroups(),
+    save: () => this.save(),
+    print: () => this.print(),
+    menu: () => this.openOverlay('settings.html'),
+  };
+
+  async addFiles() {
+    const { filePaths } = await dialog.showOpenDialog(this.win, { title: t('home.addFile'), properties: ['openFile', 'multiSelections'], filters: [{ name: t('home.files'), extensions: FILE_TYPES }] });
+    const ok = filePaths.filter((f) => FILE_TYPES.includes(path.extname(f).slice(1).toLowerCase()));
+    return ok.map((f) => this.library.addFile(f));
+  }
+
+  async openLocale() {
+    const { filePaths } = await dialog.showOpenDialog(this.win, { title: t('settings.addLanguage'), properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+    return filePaths[0];
+  }
+
+  async saveLocale(text) {
+    const { filePath } = await dialog.showSaveDialog(this.win, { title: t('settings.languageTemplate'), defaultPath: 'my-language.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (filePath) await fs.writeFile(filePath, text);
+    return !!filePath;
+  }
+}
+
+module.exports = { Browser };

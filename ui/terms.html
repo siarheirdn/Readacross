@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Readacross</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="home">
+<main>
+  <p><a href="index.html" data-t="nav.all"></a></p>
+  <h1 data-t="nav.dictionary"></h1>
+  <p class="hint" data-t="terms.hint"></p>
+  <label class="inline"><span data-t="terms.language"></span> <select id="lang"></select></label>
+  <form id="add" class="row">
+    <input id="term" required data-t-placeholder="terms.original" spellcheck="false">
+    <input id="as" data-t-placeholder="terms.asEmpty" spellcheck="false">
+    <button class="primary" data-t="terms.add"></button>
+  </form>
+  <p id="error" class="error" role="alert" hidden></p>
+  <input id="find" type="search" data-t-placeholder="terms.find">
+  <ul id="terms" class="list"></ul>
+</main>
+<script src="locale.js"></script>
+<script src="common.js"></script>
+<script src="extract.js"></script>
+<script src="terms.js"></script>
+</body>
+</html>
