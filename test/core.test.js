@@ -148,15 +148,20 @@ test('own language from a file: checks, missing strings, removal', () => {
   fs.rmSync(dir, { recursive: true });
 });
 
-test('first run: system language, but Russian for users of the first versions', () => {
+test('first run: English interface, translation into the system language, Russian for users of the first versions', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'store-'));
-  assert.deepEqual((({ ui, target }) => [ui, target])(new Store(path.join(dir, 'a'), 'fr').settings), ['fr', 'fr']);
+  assert.deepEqual((({ ui, target }) => [ui, target])(new Store(path.join(dir, 'a'), 'fr').settings), ['en', 'fr']);
+  const used = new Store(path.join(dir, 'd'), 'fr');
+  used.add({ url: 'u', title: 't', skeleton: '', blocks: [{ kind: 'text', src: 'one' }] });
+  assert.deepEqual((({ ui, target }) => [ui, target])(new Store(path.join(dir, 'd'), 'fr').settings), ['en', 'fr']); // an article without saved settings changes nothing
+  used.saveSettings({ ui: 'ru' });
+  assert.equal(new Store(path.join(dir, 'd'), 'fr').settings.ui, 'ru');
   assert.deepEqual((({ ui, target }) => [ui, target])(new Store(path.join(dir, 'b'), 'pl').settings), ['en', 'pl']);
   fs.mkdirSync(path.join(dir, 'c'));
   fs.writeFileSync(path.join(dir, 'c', 'settings.json'), JSON.stringify({ provider: 'claude', claude: { translate: 'sonnet', explain: 'opus' } }));
   fs.writeFileSync(path.join(dir, 'c', 'terms.json'), JSON.stringify({ pod: { term: 'pod', as: 'cápsula', rule: true } }));
   const old = new Store(path.join(dir, 'c'), 'en');
-  assert.deepEqual([old.settings.ui, old.settings.target, old.settings.claude.translate, old.settings.claude.explain], ['ru', 'ru', '', 'opus']);
+  assert.deepEqual([old.settings.ui, old.settings.target, old.settings.claude.translate, old.settings.claude.explain], ['en', 'ru', '', 'opus']);
   assert.equal(old.dict('ru').get('pod').as, 'cápsula');
   old.saveSettings({ target: 'es', claude: { translate: 'sonnet', explain: '' } });
   old.setTerm('es', 'pod', { rule: true });

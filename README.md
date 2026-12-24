@@ -40,7 +40,7 @@ By default these steps use the mid-range model (Claude Sonnet, or the newest Sol
 
 ## Interface languages
 
-English, Spanish, French, Russian, or your own file. In the settings press "Save a template", translate the values, fill in `_name` (the language name) and `_code` (for example `de`), then press "Add a language from a file". Keep words in braces, such as `{n}`, as they are. Missing lines are shown in English.
+The interface starts in English. You can switch it to Spanish, French, Russian or your own file in the settings. To add a language, in the settings press "Save a template", translate the values, fill in `_name` (the language name) and `_code` (for example `de`), then press "Add a language from a file". Keep words in braces, such as `{n}`, as they are. Missing lines are shown in English.
 
 ## Development
 
@@ -60,8 +60,8 @@ Node.js 22.12 or newer is needed.
 
 Every push to `main` is tested and built for Windows, macOS and Linux. To make a release, set the version in `package.json`, commit, then push a tag with the same number:
 
-    git tag v0.14.1
-    git push origin v0.14.1
+    git tag v0.14.2
+    git push origin v0.14.2
 
 GitHub builds the program and prepares a draft release with the files. Check it and press "Publish release".
 

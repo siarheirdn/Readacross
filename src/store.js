@@ -74,10 +74,10 @@ class Store {
     }
     const saved = readJSON(this.settingsFile);
     const terms = readJSON(this.termsFile);
-    // The first versions were Russian only: their users keep that.
-    const old = (saved && !saved.v) || (terms && !terms.v) || (!saved && this.articles.size > 0) || fs.existsSync(path.join(dir, 'glossary.txt'));
-    const ui = ['en', 'es', 'fr', 'ru'].includes(system) ? system : 'en';
-    this.settings = tidySettings(saved, old ? { ui: 'ru', target: 'ru' } : { ui, target: TARGETS.includes(system) ? system : ui });
+    // The interface starts in English, and articles are translated into the system language.
+    // The first versions translated into Russian only: their users keep that.
+    const old = (saved && !saved.v) || (terms && !terms.v) || fs.existsSync(path.join(dir, 'glossary.txt'));
+    this.settings = tidySettings(saved, { ui: 'en', target: old ? 'ru' : TARGETS.includes(system) ? system : 'en' });
     // The dictionary is shared by all articles but separate for each target language.
     // rule: the user has decided how to write the term.
     const langs = terms?.v ? terms.langs : old ? { ru: terms || this.oldGlossary(dir) } : {};
