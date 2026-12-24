@@ -1,5 +1,5 @@
 'use strict';
-// Превращает веб-страницу в каркас из безопасных тегов и список фрагментов для перевода.
+// Turns a web page into a skeleton of safe tags and a list of fragments to translate.
 
 const SKIP = new Set('SCRIPT STYLE NOSCRIPT TEMPLATE SVG IFRAME OBJECT EMBED CANVAS AUDIO VIDEO BUTTON INPUT SELECT TEXTAREA NAV LINK META'.split(' '));
 const KEEP = new Set('UL OL LI TABLE THEAD TBODY TFOOT TR TD TH BLOCKQUOTE FIGURE FIGCAPTION DL DT DD CAPTION'.split(' '));
@@ -18,7 +18,7 @@ function webURL(value, base) {
 function extractArticle({ url, title, html, raw }) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const base = webURL(doc.querySelector('base[href]')?.getAttribute('href') || '', url) || url;
-  // Относительные адреса раскрываем сами: иначе они указывали бы на нашу программу.
+  // Resolve relative addresses here: otherwise they would point at our program.
   for (const a of doc.querySelectorAll('a[href]')) {
     const u = webURL(a.getAttribute('href'), base);
     if (u) a.setAttribute('href', u); else a.removeAttribute('href');
@@ -39,7 +39,7 @@ function extractArticle({ url, title, html, raw }) {
       name = found.title || name;
     }
   }
-  // Заголовок окна часто содержит ещё и название сайта, тогда точнее единственный h1.
+  // The window title often includes the site name, then a single h1 is more accurate.
   const heads = doc.querySelectorAll('h1');
   const head = heads.length === 1 ? heads[0].textContent.replace(/\s+/g, ' ').trim() : '';
   if (!raw && head && (name || '').replace(/\s+/g, ' ').includes(head)) name = head;
@@ -52,8 +52,8 @@ function extractArticle({ url, title, html, raw }) {
   return { url, title: name, skeleton: titleHTML + body, blocks };
 }
 
-// Меню, комментарии, кнопки «поделиться» и списки похожих статей переводить незачем.
-// Если же это и есть основная часть страницы, например обсуждение на форуме, не трогаем.
+// Menus, comments, share buttons and lists of similar articles need no translation.
+// But if that is the main part of the page, such as a forum thread, leave it.
 const EXTRA_NAMES = /(^|[-_\s])(comments?|commentlist|disqus|respond|related|recommended|share|sharing|social|newsletter|subscribe|breadcrumbs?|cookies?|sidebar|site-(header|footer|nav))([-_\s]|$)/i;
 function dropExtras(doc) {
   const all = doc.body.textContent.trim().length;
@@ -141,9 +141,9 @@ function inline(n, links) {
   return inner;
 }
 
-// renderInline собирает фрагмент заново из разрешённых тегов. Ответ модели
-// напрямую в страницу не попадает.
-// markTerm делает из отмеченного слова кнопку, раскрывающую пояснение.
+// renderInline rebuilds a fragment from the allowed tags. The model's answer never
+// gets into the page directly.
+// markTerm turns a marked word into a button that opens the explanation.
 function markTerm(key) {
   const t = el('span', { className: 'term', role: 'button', tabIndex: 0 });
   t.dataset.term = key;
@@ -172,7 +172,7 @@ function renderInline(html, links = []) {
   return out;
 }
 
-// renderMarkdown показывает ответ на вопрос: абзацы, списки, код и выделение.
+// renderMarkdown shows an answer to a question: paragraphs, lists, code and emphasis.
 function renderMarkdown(text) {
   const out = document.createDocumentFragment();
   const spans = (s, to) => {

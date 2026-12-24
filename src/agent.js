@@ -1,6 +1,6 @@
 'use strict';
-// Запускает установленный Claude Code или Codex в неинтерактивном режиме. Вход в
-// аккаунт делают сами эти программы, паролей и токенов мы не видим.
+// Runs the installed Claude Code or Codex non-interactively. These programs handle
+// signing in themselves, we never see passwords or tokens.
 const { spawn, execFile } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -13,12 +13,12 @@ const { t } = require('./i18n');
 const WIN = process.platform === 'win32';
 const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
 
-// npm на Windows ставит обёртку .cmd, она портит кавычки и пустые аргументы.
-// Настоящий exe лежит глубже, эти пути и перечислены в inner.
+// On Windows npm installs a .cmd wrapper that mangles quotes and empty arguments.
+// The real exe is deeper, and `inner` lists those paths.
 function find(name, inner) {
   const home = os.homedir();
   const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter).filter(Boolean);
-  // Программа, открытая из меню, на Mac и Linux не получает PATH из терминала.
+  // On Mac and Linux a program opened from a menu does not get PATH from the terminal.
   dirs.push(path.join(home, '.local', 'bin'), path.join(home, '.npm-global', 'bin'));
   if (WIN) dirs.push(path.join(process.env.APPDATA || home, 'npm'), path.join(home, 'scoop', 'shims'));
   else dirs.push('/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.volta', 'bin'));
@@ -38,8 +38,8 @@ function collectURLs(v, out) {
   else if (v && typeof v === 'object') for (const x of Object.values(v)) collectURLs(x, out);
 }
 
-// Построчный разбор: каждая строка вывода это отдельное событие в JSON.
-// Расход в общем виде: прочитано (вместе с кэшем), из них из кэша, написано.
+// Line-by-line parsing: every line of output is a separate JSON event.
+// Usage in a common form: read (cache included), read from the cache, written.
 const spent = (u) => ({ read: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), cached: u.cache_read_input_tokens || 0, wrote: u.output_tokens || 0 });
 
 function createParser(handle, onText) {
@@ -62,7 +62,7 @@ function createParser(handle, onText) {
   };
 }
 
-// Для этого берём среднюю модель: дешёвая заметно чаще ошибается в переводе.
+// These steps use the mid-range model: the cheap one makes noticeably more translation mistakes.
 const CAREFUL = ['study', 'translate', 'edit'];
 
 const claude = {
@@ -70,12 +70,12 @@ const claude = {
   login: 'claude auth login',
   update: 'claude update',
   locate: () => find('claude', ['@anthropic-ai/claude-code/bin/claude.exe']),
-  // Это имена линеек: Claude Code сама подставляет свежую версию каждой.
+  // These are family names: Claude Code picks the latest version of each by itself.
   models: async () => ['haiku', 'sonnet', 'opus', 'fable'],
   cheapest: async () => 'haiku',
   middle: async () => 'sonnet',
   plan: claudePlan,
-  // Переменные, из-за которых запросы пошли бы через платный API или облако.
+  // Variables that would send requests through the paid API or a cloud.
   paid: /^(ANTHROPIC_.*|CLAUDECODE|CLAUDE_CODE_USE_.*)$/i,
   async args({ model, system, search, effort = 'low' }) {
     const a = ['-p', '--model', model, '--system-prompt-file', system,
@@ -86,11 +86,11 @@ const claude = {
     return a;
   },
   handle(ev, ans, say) {
-    // Точный расход приходит в конце. Если остановить раньше, остаётся то, что успели узнать.
+    // Exact usage arrives at the end. If stopped earlier, we keep what is known so far.
     const part = ev.type === 'stream_event' && (ev.event?.message?.usage || ev.event?.usage);
     if (part) ans.usage = { ...spent(part), read: Math.max(spent(part).read, ans.usage?.read || 0), cached: Math.max(spent(part).cached, ans.usage?.cached || 0), rough: true };
     if (ev.type === 'result') {
-      // Ответ писала та модель, у которой больше всего написанного.
+      // The answer came from the model that wrote the most.
       ans.version = Object.entries(ev.modelUsage || {}).sort((x, y) => (y[1].outputTokens || 0) - (x[1].outputTokens || 0))[0]?.[0] || '';
       const all = Object.values(ev.modelUsage || {}).map((u) => spent({ input_tokens: u.inputTokens, output_tokens: u.outputTokens, cache_read_input_tokens: u.cacheReadInputTokens, cache_creation_input_tokens: u.cacheCreationInputTokens }));
       if (all.length) ans.usage = all.reduce((x, y) => ({ read: x.read + y.read, cached: x.cached + y.cached, wrote: x.wrote + y.wrote }));
@@ -98,7 +98,7 @@ const claude = {
     }
     if (ev.type === 'rate_limit_event') ans.limits = readWindows(ev.rate_limit_info);
     if (ev.type === 'stream_event' && ev.event?.delta?.type === 'text_delta') say(ev.event.delta.text);
-    else if (ev.type === 'user') collectURLs(ev.message, ans.urls ??= new Set()); // так приходят результаты поиска
+    else if (ev.type === 'user') collectURLs(ev.message, ans.urls ??= new Set()); // this is how search results arrive
     else if (ev.type === 'result') {
       ans.text = ev.result || '';
       ans.done = !ev.is_error;
@@ -107,7 +107,7 @@ const claude = {
   },
 };
 
-// Всё, что позволило бы модели выйти за пределы текста: команды, браузер, расширения.
+// Everything that would let the model go beyond the text: commands, browser, extensions.
 const CODEX_OFF = ['shell_tool', 'unified_exec', 'apps', 'plugins', 'browser_use', 'computer_use', 'image_generation',
   'view_image', 'goals', 'hooks', 'multi_agent', 'tool_suggest', 'sleep_tool'];
 const codexKnown = new Map();
@@ -125,13 +125,13 @@ const codex = {
     const { out } = await capture(bin, ['debug', 'models']);
     return JSON.parse(out).models.filter((m) => m.visibility === 'list').map((m) => m.slug);
   },
-  // Дешёвая линейка у OpenAI сейчас называется luna, раньше были mini и nano.
-  // Codex перечисляет модели от новых к старым, поэтому берём первую такую.
+  // OpenAI's cheap family is called luna now, it used to be mini and nano.
+  // Codex lists models from newest to oldest, so take the first match.
   async cheapest(bin) {
     if (!codexCheap.has(bin)) codexCheap.set(bin, (await this.models(bin)).find((m) => /luna|nano|mini/.test(m)) || '');
     return codexCheap.get(bin);
   },
-  // Средняя линейка: sol или terra. Берём самую новую.
+  // The mid-range family: sol or terra. Take the newest.
   async middle(bin) {
     const list = await this.models(bin);
     return list.find((m) => /sol|terra/.test(m)) || list[0] || '';
@@ -139,7 +139,7 @@ const codex = {
   plan: codexPlan,
   paid: /^(OPENAI_.*|CODEX_API_KEY)$/i,
   async args({ model, system, search, bin, dir, effort = 'low' }) {
-    // Незнакомый выключатель Codex считает ошибкой, поэтому спрашиваем, какие он знает.
+    // Codex treats an unknown switch as an error, so ask which ones it knows.
     if (!codexKnown.has(bin)) codexKnown.set(bin, new Set((await capture(bin, ['features', 'list'])).out.split('\n').map((l) => l.split(/\s/)[0])));
     const off = CODEX_OFF.filter((f) => codexKnown.get(bin).has(f)).flatMap((f) => ['--disable', f]);
     return ['exec', '--json', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check',
@@ -153,7 +153,7 @@ const codex = {
       ans.text = ev.item.text;
     } else if (ev.type === 'turn.completed') {
       ans.done = true;
-      // У Codex кэш уже входит в прочитанное.
+      // Codex already includes the cache in what was read.
       if (ev.usage?.input_tokens) ans.usage = { read: ev.usage.input_tokens, cached: ev.usage.cached_input_tokens || 0, wrote: ev.usage.output_tokens || 0 };
     } else if (ev.type === 'turn.failed') ans.error = ev.error?.message || 'turn.failed';
     else if (ev.type === 'error') ans.error = ev.message || ans.error;
@@ -162,13 +162,13 @@ const codex = {
 
 const TOOLS = { claude, codex };
 
-// Тариф и остаток лимита. Обе команды выполняются на месте и лимит не тратят.
+// Plan and remaining limit. Neither command uses up the limit.
 async function claudePlan(bin) {
   const status = await capture(bin, ['auth', 'status'], claude);
   let who = {};
-  try { who = JSON.parse(status.out); } catch { /* старая версия отвечает текстом */ }
+  try { who = JSON.parse(status.out); } catch { /* an old version answers in plain text */ }
   if (!status.ok || who.loggedIn === false) return { loggedIn: false };
-  // Иногда Claude Code не успевает получить лимиты и молча отдаёт пустое поле. Тогда спрашиваем ещё раз.
+  // Sometimes Claude Code fails to fetch the limits in time and silently returns an empty field. Then ask again.
   let got = { limits: [], why: '' };
   for (let i = 0; i < 2 && !got.limits.length; i++) {
     if (i) await new Promise((r) => setTimeout(r, 2000));
@@ -180,11 +180,11 @@ async function claudePlan(bin) {
   };
 }
 
-// readUsage достаёт остаток из ответа на /usage. Перед JSON бывают предупреждения,
-// а при подробном выводе приходит список сообщений. В старых версиях остаток только в тексте.
+// readUsage extracts the remaining limit from the answer to /usage. The JSON may follow warnings,
+// and verbose output is a list of messages. Old versions give the limit only as text.
 function readUsage({ out, err }) {
   let all = [];
-  for (const s of [out, ...out.split('\n').reverse()]) { try { all = [JSON.parse(s)].flat(); break; } catch { /* пробуем следующую строку */ } }
+  for (const s of [out, ...out.split('\n').reverse()]) { try { all = [JSON.parse(s)].flat(); break; } catch { /* try the next line */ } }
   const res = all.findLast((m) => m?.type === 'result') || all.at(-1) || {};
   const rows = res.usage_report?.rate_limits?.limits || [];
   let limits = rows.filter((r) => Number.isFinite(r.percent)).map((r) => ({
@@ -198,7 +198,7 @@ function readUsage({ out, err }) {
   return { limits, why: limits.length ? '' : (err || text).trim().replace(/\s+/g, ' ').slice(0, 300) };
 }
 
-// Остаток приходит и вместе с ответами модели: { five_hour: { utilization: 0.4, resetsAt: … } }.
+// The limit also comes along with model answers: { five_hour: { utilization: 0.4, resetsAt: … } }.
 function readWindows(info) {
   const w = info?.unifiedWindows;
   const list = Array.isArray(w) ? w.map((x) => [x.type || x.rateLimitType || x.window || x.name || '', x]) : Object.entries(w || {});
@@ -222,7 +222,7 @@ async function codexPlan(bin) {
   };
 }
 
-// codexServer спрашивает у Codex об аккаунте по его собственному протоколу.
+// codexServer asks Codex about the account over its own protocol.
 function codexServer(bin) {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, ['app-server'], { env: cleanEnv(codex, process.env), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
@@ -267,7 +267,7 @@ function capture(bin, args, tool) {
     const env = tool ? cleanEnv(tool, process.env) : process.env;
     const child = execFile(bin, args, { env, windowsHide: true, timeout: 30_000, maxBuffer: 32 << 20 }, (e, out, err) => resolve({ ok: !e, out, err: err || e?.message || '' }));
     child.stdin?.on('error', () => {});
-    child.stdin?.end(); // иначе программа ждёт, не передадут ли ей текст
+    child.stdin?.end(); // otherwise the program waits for text on stdin
   });
 }
 
@@ -284,10 +284,10 @@ const dayOf = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) =>
 
 class Agent {
   constructor(dir, getSettings) {
-    this.dir = dir; // пустой рабочий каталог, чтобы не подхватывать чужие файлы
+    this.dir = dir; // an empty working directory, so that no foreign files are picked up
     this.getSettings = getSettings;
     this.live = new Set();
-    // Какая версия на самом деле отвечала под каждым именем: { claude: { haiku: 'claude-haiku-…' } }.
+    // Which version really answered under each name: { claude: { haiku: 'claude-haiku-…' } }.
     this.knownFile = path.join(dir, 'limits.json');
     try { this.known = JSON.parse(fs.readFileSync(this.knownFile, 'utf8')); } catch { this.known = {}; }
     this.usageFile = path.join(dir, 'usage.json');
@@ -300,7 +300,7 @@ class Agent {
 
   stopAll() { for (const c of this.live) c.kill(); }
 
-  // current выбирает программу. Пока человек не выбрал сам, берём ту, что установлена.
+  // current chooses the program. Until the user picks one, take the one that is installed.
   current(provider = this.getSettings().provider, given) {
     if (!TOOLS[provider]) provider = !claude.locate() && codex.locate() ? 'codex' : 'claude';
     const tool = TOOLS[provider];
@@ -311,7 +311,7 @@ class Agent {
     return { provider, tool, bin };
   }
 
-  // subscription собирает всё, что показывают настройки о программе и подписке.
+  // subscription collects everything the settings show about the program and the plan.
   async subscription(provider, given) {
     const { tool, bin } = this.current(provider, given);
     const version = await capture(bin, ['--version']);
@@ -323,7 +323,7 @@ class Agent {
     return { version: version.out.match(/\d+(\.\d+)+/)?.[0] || '', login: tool.login, cheapest, asOf, ...plan };
   }
 
-  // test отправляет один короткий запрос: только он доказывает, что подписка отвечает.
+  // test sends one short request: only that proves that the subscription answers.
   async test(provider, given, model) {
     const started = Date.now();
     const ans = await this.run({ provider, given, model, system: 'Answer with one word.', prompt: 'Reply with the word OK.' });
@@ -335,25 +335,25 @@ class Agent {
     return { models: await tool.models(bin), cheapest: await tool.cheapest(bin), middle: await tool.middle(bin), seen: this.seen[provider] || {} };
   }
 
-  // run возвращает {text, all, urls}: последнее сообщение, весь текст и найденные
-  // поиском адреса. urls равно null, если программа их не сообщает.
-  // Последний известный остаток: показываем его, если программа не ответила на прямой вопрос.
+  // run returns {text, all, urls}: the last message, the whole text and the addresses
+  // found by search. urls is null if the program does not report them.
+  // The last known limit, shown when the program does not answer a direct question.
   noteLimits(provider, rows) {
     const key = (x) => x.period + x.name, old = this.known[provider]?.rows || [];
     this.known[provider] = { at: new Date().toISOString(), rows: [...old.filter((x) => !rows.some((y) => key(x) === key(y))), ...rows] };
-    try { fs.writeFileSync(this.knownFile, JSON.stringify(this.known)); } catch { /* не запомнится, и ладно */ }
+    try { fs.writeFileSync(this.knownFile, JSON.stringify(this.known)); } catch { /* not remembered, no harm done */ }
   }
 
   lastLimits(provider) {
-    const x = this.known[provider], limits = (x?.rows || []).filter((r) => r.resets && new Date(r.resets) > new Date()); // после сброса число уже неверно
+    const x = this.known[provider], limits = (x?.rows || []).filter((r) => r.resets && new Date(r.resets) > new Date()); // after a reset the number is no longer true
     return { limits, asOf: limits.length ? x.at : null };
   }
 
-  // Расход всей программы по дням: перевод, проверка, вопросы и пояснения.
+  // Usage of the whole program by day: translation, editing, questions and explanations.
   noteUsage({ read, wrote }, now = new Date()) {
     const day = dayOf(now);
     this.days[day] = (this.days[day] || 0) + read + wrote;
-    try { fs.writeFileSync(this.usageFile, JSON.stringify(this.days)); } catch { /* счётчик не важнее перевода */ }
+    try { fs.writeFileSync(this.usageFile, JSON.stringify(this.days)); } catch { /* the counter is not worth failing a translation */ }
   }
 
   usage(now = new Date()) {
@@ -365,7 +365,7 @@ class Agent {
   noteVersion(provider, model, real) {
     if (!real || real === model || this.seen[provider]?.[model] === real) return;
     (this.seen[provider] ||= {})[model] = real;
-    try { fs.writeFileSync(this.seenFile, JSON.stringify(this.seen)); } catch { /* только подсказка в настройках */ }
+    try { fs.writeFileSync(this.seenFile, JSON.stringify(this.seen)); } catch { /* only a hint in the settings */ }
   }
 
   async run({ kind, system, prompt, search = false, signal, onText, onUsage, provider: wanted, given, model: asked }) {
@@ -377,8 +377,8 @@ class Agent {
     const limit = AbortSignal.timeout(10 * 60_000);
     const parser = createParser(tool.handle, onText);
     try {
-      // Текст статьи приходит из интернета, поэтому доступа к файлам и командам нет:
-      // даже если на странице спрятана команда для модели, выполнить её нечем.
+      // The article comes from the internet, so there is no access to files or commands:
+      // even if the page hides a command for the model, there is nothing to run it with.
       const args = await tool.args({ model, system: sys, search, bin, dir: this.dir, effort: this.getSettings()[provider]?.effort?.[kind] });
       signal?.throwIfAborted();
       return await new Promise((resolve, reject) => {
@@ -391,7 +391,7 @@ class Agent {
         let stderr = '';
         child.stdout.on('data', (d) => parser.push(dec.write(d)));
         child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-3000); });
-        child.stdin.on('error', () => {}); // программа могла закрыться раньше, причину скажет close
+        child.stdin.on('error', () => {}); // the program may have exited early, close will tell why
         child.stdin.end(prompt);
         child.on('error', (e) => {
           this.live.delete(child);
@@ -411,7 +411,7 @@ class Agent {
       });
     } finally {
       fs.rmSync(sys, { force: true });
-      if (parser.ans.usage) { this.noteUsage(parser.ans.usage); onUsage?.(parser.ans.usage); } // остановленный запрос тоже потратил лимит
+      if (parser.ans.usage) { this.noteUsage(parser.ans.usage); onUsage?.(parser.ans.usage); } // a stopped request has used the limit too
     }
   }
 }

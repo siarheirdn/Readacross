@@ -1,5 +1,5 @@
 'use strict';
-// LOCALE приходит из locale.js: строки интерфейса и список языков перевода.
+// LOCALE comes from locale.js: interface strings and the list of target languages.
 const t = (key, params) => (LOCALE.messages[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (params && k in params ? params[k] : m));
 
 document.documentElement.lang = LOCALE.lang;
@@ -9,7 +9,7 @@ for (const e of document.querySelectorAll('[data-t-title]')) { e.title = t(e.dat
 
 const TOOL_NAMES = { claude: 'Claude Code', codex: 'Codex' };
 
-// Значки 16×16, нарисованные одной линией.
+// 16×16 icons drawn with a single line.
 const ICONS = {
   article: 'M4 2h6l3 3v9H4zM6.5 7h4M6.5 9.5h4M6.5 12h2.5',
   bookmark: 'm8 2 1.8 3.8 4.2.6-3 2.9.7 4.2L8 11.5l-3.7 2 .7-4.2-3-2.9 4.2-.6z',
@@ -62,7 +62,7 @@ function el(tag, props = {}, ...kids) {
 
 const compact = (n) => new Intl.NumberFormat(LOCALE.lang, { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
-// yesNo спрашивает «Да» или «Нет». Случайный Enter ничего не запускает: выбрано «Нет».
+// yesNo asks a yes-or-no question. A stray Enter starts nothing: "No" is focused.
 function yesNo(text, more = '') {
   return new Promise((resolve) => {
     const yes = el('button', { type: 'button', textContent: t('common.yes') }), no = el('button', { type: 'button', textContent: t('common.no'), autofocus: true });

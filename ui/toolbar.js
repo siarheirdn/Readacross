@@ -3,7 +3,7 @@ const address = $('address');
 const HOME_ICON = 'M2.5 7.5 8 2.5l5.5 5M4 6.5v7h8v-7M6.8 13.5v-4h2.4v4';
 fillTargets($('lang'), LOCALE.target);
 $('lang').onchange = () => readacross.send('target', $('lang').value);
-let shown = null; // что показано сейчас: набранный текст не затираем
+let shown = null; // what is shown now: typed text is not overwritten
 let drawn = '';
 
 function drawTabs(s) {
@@ -54,7 +54,7 @@ readacross.onState((s) => {
   $('translate').disabled = s.busy;
   $('translate').textContent = t(s.busy ? 'bar.loading' : 'bar.prepare');
 });
-// Набранный или вставленный адрес тоже можно сразу отправить на перевод, не открывая страницу.
+// A typed or pasted address can also go straight to translation without opening the page.
 let typed = false;
 function noteTyped() {
   const now = /^(https?:\/\/)?[^\s/]+\.[^\s/.]{2,}(\/\S*)?$/i.test(address.value.trim());

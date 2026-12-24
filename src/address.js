@@ -1,5 +1,5 @@
 'use strict';
-// Превращает введённое в адресную строку в адрес страницы или поисковый запрос.
+// Turns what was typed into the address bar into a page address or a search query.
 function toURL(text) {
   text = text.trim();
   if (!text) return '';

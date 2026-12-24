@@ -1,6 +1,6 @@
 'use strict';
-// Отвечает на запросы страниц самой программы. Сети здесь нет: адреса app://
-// обслуживает этот же процесс, и посторонним сайтам они недоступны.
+// Answers requests from the program's own pages. No network is involved: app:// addresses
+// are served by this same process and are not reachable from web sites.
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const T = require('./text');
@@ -27,7 +27,7 @@ class Fail extends Error {
 
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { ...HEADERS, 'Content-Type': 'application/json; charset=utf-8' } });
 
-// events отдаёт ответ построчно по мере готовности. Если страница закрыла запрос, работа прерывается.
+// events streams the answer line by line as it is produced. If the page drops the request, the work stops.
 function events(work) {
   const ctl = new AbortController();
   const enc = new TextEncoder();
@@ -53,7 +53,7 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
   const routes = {
     'GET settings': () => json({
       ...store.settings,
-      defaults: prompts.defaults(store.settings.ui),
+      defaults: prompts.defaults(),
       provider: store.settings.provider || (!TOOLS.claude.locate() && TOOLS.codex.locate() ? 'codex' : 'claude'),
       found: { claude: TOOLS.claude.locate(), codex: TOOLS.codex.locate() },
       locales: i18n.list(),
@@ -79,7 +79,7 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
     'GET models': async (provider) => json(await agent.models(provider)),
     'GET terms': (lang) => json(Object.fromEntries(store.dict(checkLang(lang)))),
     'POST terms/remove': (lang, { term }) => { store.removeTerm(checkLang(lang), term); return json(true); },
-    // Человек решил, как писать термин. Если указана статья, исправляем и её.
+    // The user has decided how to write a term. If an article is given, fix it there too.
     'PUT terms': (lang, { term, as = '', rule = true, article: id }) => {
       if (!T.termKey(term) || term.length > 200) throw new Fail(400, t('error.termEmpty'));
       const saved = store.setTerm(checkLang(lang), term, { as: as.trim(), rule });
@@ -89,13 +89,13 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
       if (wrong.length) translator.start(a, wrong);
       return json({ saved, fixing: wrong.length });
     },
-    // Находит в оригинале то, что человек выделил в переводе.
+    // Finds in the original what the user selected in the translation.
     'POST articles/original': async (id, { block, quote }) => {
       const a = article(id);
       checkBlock(a, block, true);
       const ans = await agent.run({ kind: 'explain', system: prompts.original, prompt: T.originalPrompt(a.blocks[block], quote) });
       const term = ans.text.trim().replace(/^["«“]|["»”.]$/g, '');
-      // Ответ, которого в оригинале нет, хуже пустого поля.
+      // An answer that is not in the original is worse than an empty field.
       return json({ term: T.termRe(term || '-').test(T.plainText(a.blocks[block].src)) ? term : '' });
     },
     'GET inbox': (id) => {
@@ -108,15 +108,15 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
     'POST articles': (_, { url, title, skeleton, blocks }) => {
       if (!blocks.length) throw new Fail(400, t('error.noText'));
       for (const b of blocks) if (b.kind !== 'code' && !T.needsTranslation(b.src)) b.dst = b.src;
-      const a = store.add({ url, title, skeleton, blocks }); // перевод начнётся по кнопке
-      browser.tell(browser.home, 'library'); // «Домик» могли открыть раньше, чем статья сохранилась
+      const a = store.add({ url, title, skeleton, blocks }); // translation starts only by a button
+      browser.tell(browser.home, 'library'); // the home page may have been opened before the article was saved
       return json({ id: a.id });
     },
     'DELETE articles': (id) => { translator.stop(id); store.remove(id); library.remove('article', id); browser.articleGone(id); return json(true); },
     'GET library': () => json({ ...library.view(), articles: store.list(), usage: agent.usage() }),
-    // Открывает вещь из библиотеки или адрес во вкладке.
+    // Opens a library item or an address in a tab.
     'POST tabs/open': (_, { ref, url, background, lang }) => {
-      if (ref && lang) { // статья нужна в переводе на этот язык
+      if (ref && lang) { // the article is wanted in this language
         const a = article(ref.split(':')[1]);
         if (a.lang !== lang) {
           if (a.running) throw new Fail(409, t('error.running'));
@@ -136,7 +136,7 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
     'PUT groups': (id, { name }) => { library.renameGroup(id, name); return json(true); },
     'DELETE groups': (id) => { library.removeGroup(id); return json(true); },
     'POST groups/assign': (_, { ref, url, title, groups }) => {
-      if (!ref && groups.length) { const b = library.addBookmark(url, title); ref = b && 'bookmark:' + b.id; } // страница попадает в группу как закладка
+      if (!ref && groups.length) { const b = library.addBookmark(url, title); ref = b && 'bookmark:' + b.id; } // a page goes into a group as a bookmark
       if (ref) library.assign(ref, groups);
       browser.state();
       return json(library.groups);
@@ -155,7 +155,7 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
     'POST overlay/close': () => { browser.closeOverlay(); return json(true); },
     'POST articles/opened': (id) => { const a = article(id); a.opened = new Date().toISOString(); store.save(a); return json(true); },
     'POST articles/stop': (id) => { translator.stop(id); return json(true); },
-    // Показывает готовый перевод на другой язык, модель не нужна.
+    // Shows a finished translation into another language, no model needed.
     'POST articles/lang': (id, { lang }) => {
       const a = article(id);
       if (a.running) throw new Fail(409, t('error.running'));
@@ -169,9 +169,9 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
       for (const i of blocks) checkBlock(a, i, true);
       if (lang && !TARGETS.includes(lang)) throw new Fail(400, t('error.badRequest'));
       if (all) {
-        if (lang) store.switchLang(a, lang); // прежний перевод остаётся
+        if (lang) store.switchLang(a, lang); // the previous translation stays
         a.guide = '';
-        a.tokens = undefined; // новый перевод считаем с нуля
+        a.tokens = undefined; // count a new translation from zero
         for (const b of a.blocks) if (b.kind !== 'code' && T.needsTranslation(b.src)) { delete b.dst; delete b.skip; }
       }
       translator.start(a, blocks);
@@ -218,8 +218,8 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
         });
         const { text, here, links } = T.parseTerm(ans.all.includes('@@text@@') ? ans.all : ans.text);
         if (!text) throw new Error(t('error.noExplanation'));
-        // Модель может выдумать адрес. Claude сообщает, что нашёл поиск, и мы сверяемся
-        // с этим. Codex не сообщает, поэтому проверяем, что страница открывается.
+        // The model can make up an address. Claude reports what the search found, so we check
+        // against that. Codex does not, so we check that the page opens.
         const good = await Promise.all(links.slice(0, 6).map((l) => (ans.urls ? ans.urls.has(cleanURL(l.url)) : store.settings.links && reachable(l.url))));
         a.terms[key] = { text, here, links: links.filter((_, i) => good[i]).slice(0, 4) };
         store.save(a);
@@ -242,7 +242,7 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
         return await route(id, body, sub);
       }
       if (url.pathname === '/locale.js') {
-        // Строки интерфейса нужны страницам сразу, до их собственных скриптов.
+        // Pages need the interface strings at once, before their own scripts.
         const { lang, messages } = i18n.now();
         return new Response(`const LOCALE = ${JSON.stringify({ lang, messages, targets: TARGETS, target: store.settings.target })};`, { headers: { ...HEADERS, 'Content-Type': 'text/javascript; charset=utf-8' } });
       }
@@ -254,9 +254,9 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
     }
   }
 
-  // addPage принимает снимок страницы и возвращает номер для import.html.
+  // addPage takes a page snapshot and returns its id for import.html.
   const addPage = (page) => {
-    inbox.clear(); // незабранный прошлый снимок уже не нужен
+    inbox.clear(); // an unclaimed earlier snapshot is no longer needed
     const id = newID();
     inbox.set(id, page);
     return id;

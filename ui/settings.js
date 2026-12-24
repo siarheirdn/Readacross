@@ -1,5 +1,5 @@
 'use strict';
-// Окно настроек. Открывается поверх программы по шестерёнке.
+// The settings dialog. Opens on top of the program from the gear button.
 function limitRow(l) {
   const left = Math.max(0, Math.min(100, Math.round(100 - l.used)));
   const name = t(l.period === 'session' ? 'sub.session' : 'sub.week') + (l.name ? ` · ${l.name}` : '');
@@ -9,9 +9,9 @@ function limitRow(l) {
 }
 
 const KINDS = ['translate', 'study', 'edit', 'explain'];
-const USUAL = { translate: 'medium', study: 'medium', edit: 'medium' }; // то, что стоит в группе «Перевод»
+const USUAL = { translate: 'medium', study: 'medium', edit: 'medium' }; // what the Translation group recommends
 
-// Список моделей, где последний пункт открывает поле для точной версии.
+// A list of models whose last item opens a field for an exact version.
 function modelPicker(example) {
   const list = select([], ''), exact = el('input', { hidden: true, spellcheck: false, placeholder: example, ariaLabel: t('settings.exact') });
   list.onchange = () => { exact.hidden = list.value !== '?'; if (!exact.hidden) exact.focus(); };
@@ -46,7 +46,7 @@ async function openSettings() {
     const trial = el('button', { textContent: t('sub.test') });
     const answer = el('p', { className: 'answer', role: 'status' });
 
-    // Первый пункт программа выбирает сама, поэтому он всегда свежий. Последний: точная версия вручную.
+    // The program chooses the first item itself, so it is always up to date. The last one is an exact version.
     const fillModels = (m) => models.forEach((x, i) => {
       const value = x.value || base[KINDS[i]], seen = m?.seen || {}, auto = m && (KINDS[i] !== 'explain' ? m.middle : m.cheapest);
       const label = (id) => (seen[id] ? `${id} · ${seen[id]}` : id);
@@ -82,7 +82,7 @@ async function openSettings() {
         const r = await api('POST', '/api/test', { provider: p, path: file.value, model: models[0].value });
         answer.className = 'answer good';
         answer.textContent = t('sub.testOk', { model: r.model || TOOL_NAMES[p], s: r.seconds });
-        check(); // и версия модели теперь известна, и после запроса остаток мог измениться
+        check(); // the model version is known now, and the limit may have changed
       } catch (e) { answer.className = 'answer error'; answer.textContent = e.message; }
       trial.disabled = false;
     };
@@ -122,7 +122,7 @@ async function openSettings() {
   fillUI(now.locales, now.ui);
 
   const terms = select([['usual', t('settings.termsUsual')], ['keep', t('settings.termsKeep')]], now.terms);
-  // Правила перевода. Исходный текст не сохраняем, только изменённый.
+  // Translation rules. Only changed text is stored, not the defaults.
   const base = now.defaults, mine = now.rules;
   const termRules = el('textarea', { rows: 12, value: mine.terms || base[now.terms], maxLength: 8000 });
   const textRules = el('textarea', { rows: 9, value: mine.text || base.text, maxLength: 8000 });
@@ -159,7 +159,7 @@ async function openSettings() {
   const save = el('button', { className: 'primary', textContent: t('common.save') });
   const close = el('button', { textContent: t('common.close') });
 
-  // Объём и ссылки имеют смысл, только когда поясняет модель.
+  // Length and links matter only when the model explains.
   const own = el('div', {}, field(t('settings.length'), t('settings.lengthHint'), length), el('label', { className: 'check' }, links, t('settings.links'), el('small', { textContent: ' ' + t('settings.linksHint') })));
   who.onchange = () => { own.hidden = who.value !== 'model'; };
   who.onchange();
@@ -168,7 +168,7 @@ async function openSettings() {
 
   const column = (i) => Object.values(parts).map((p) => p.boxes[i]);
   const hint = (key) => el('p', { className: 'hint', textContent: t(key) });
-  // Группы: слева список, справа содержимое выбранной.
+  // Groups: the list on the left, the chosen group on the right.
   const groups = [
     [t('settings.subscriptions'), cards, ...column(0)],
     [t('rules.title'), el('label', { className: 'check' }, edit, t('settings.edit'), el('small', { textContent: ' ' + t('settings.editHint') })),
@@ -201,7 +201,7 @@ async function openSettings() {
   d.onclose = leave;
   document.body.append(d);
   d.showModal();
-  for (const p of Object.values(parts)) p.check(); // тариф и остаток видны сразу
+  for (const p of Object.values(parts)) p.check(); // the plan and the limit are visible at once
 }
 
 const leave = () => api('POST', '/api/overlay/close').catch(() => {});

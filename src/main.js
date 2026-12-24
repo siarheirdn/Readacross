@@ -33,7 +33,7 @@ function start() {
   agent = new Agent(path.join(dataDir, 'work'), () => store.settings);
 
   const web = session.fromPartition('persist:web');
-  // Обычное имя браузера: часть сайтов показывает незнакомым программам урезанную страницу.
+  // An ordinary browser name: some sites show a cut-down page to unknown programs.
   web.setUserAgent(web.getUserAgent().replace(/ (Electron|readacross[^\s/]*)\/\S+/gi, ''));
   web.setPermissionRequestHandler((_, permission, done) => done(permission === 'fullscreen'));
   web.setPermissionCheckHandler(() => false);
@@ -42,22 +42,22 @@ function start() {
   const onSettings = (s, newLanguage) => {
     nativeTheme.themeSource = s.theme;
     browser.tellAll('settings-saved');
-    browser.state(); // язык перевода могли сменить на странице, панель должна показать тот же
+    browser.state(); // the target language may have changed on a page, the toolbar has to show the same one
     if (!newLanguage) return;
     i18n.use(s.ui);
     Menu.setApplicationMenu(browser.menu());
-    // Чуть позже: страница, с которой пришёл запрос, ещё ждёт ответа.
+    // A little later: the page that sent the request is still waiting for the answer.
     setTimeout(() => browser.reloadOwn(), 50);
   };
   const api = createAPI({ store, library, agent, translator: new Translator(store, agent), reachable, onSettings, browser });
-  protocol.handle('app', api.handle); // только для своих страниц, у сайтов другая сессия
+  protocol.handle('app', api.handle); // only for our own pages, web sites use another session
   ipcMain.on('toolbar', (e, action, value) => { if (e.sender === browser.bar.webContents && Object.hasOwn(browser.actions, action)) browser.actions[action](value); });
   Menu.setApplicationMenu(browser.menu());
   browser.win.setMenuBarVisibility(false);
   browser.open(api);
 }
 
-// Открывается ли страница на самом деле. Во внутреннюю сеть по подсказке модели не ходим.
+// Whether the page really opens. We do not go into the local network on the model's advice.
 async function reachable(url) {
   const { hostname, protocol: scheme } = new URL(url);
   if (scheme !== 'https:' || !/\.[a-z]{2,}$/i.test(hostname) || /\.(local|internal|lan|home|corp)$/i.test(hostname)) return false;
