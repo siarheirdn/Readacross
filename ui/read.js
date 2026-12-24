@@ -319,7 +319,10 @@ async function translate(blocks) {
   try { await api('POST', path + '/translate', { blocks }); await load(); } catch (e) { showError(e.message); }
 }
 
-function noteView(n) {
+const question = (text) => el('p', { className: 'q', textContent: text });
+
+// thread shows one conversation: questions stand out, answers are plain text.
+function thread(n) {
   const del = el('button', { className: 'quiet', textContent: t('common.delete') });
   del.onclick = async () => {
     if (!confirm(t('panel.confirmDelete'))) return;
@@ -329,19 +332,26 @@ function noteView(n) {
       marks(); panel();
     } catch (e) { showError(e.message); }
   };
-  const box = el('section', { className: 'note' });
-  if (n.quote) box.append(el('blockquote', { textContent: n.quote }));
-  for (const m of n.messages) box.append(el('p', { className: 'q', textContent: m.q }), el('div', { className: 'a' }, renderMarkdown(m.a)));
-  box.append(del);
-  return box;
+  return [...n.messages.flatMap((m) => [question(m.q), el('div', { className: 'a' }, renderMarkdown(m.a))]), del];
+}
+
+const wording = (block) => { const h = holder(block); return ((h?.querySelector('.dst') || h)?.textContent || '').trim(); };
+
+// noteItem is a line in a list of conversations, it opens the conversation.
+function noteItem(n) {
+  const go = el('button', { className: 'link clamp', textContent: n.quote || wording(n.block) || t('panel.fragment') });
+  go.onclick = () => { choose(n.block, n.quote || ''); holder(n.block)?.scrollIntoView({ block: 'center' }); };
+  return el('div', { className: 'item' }, go, el('small', { textContent: n.messages.map((m) => m.q).join(' · ') }));
 }
 
 // The panel is visible when it has something to show, and it can be folded. It stays folded
 // for other articles too, until the user asks for an explanation.
 const narrow = matchMedia('(max-width: 900px)');
 let open = false;
-const remember = (folded) => { try { localStorage.setItem('panel', folded ? 'folded' : ''); } catch { /* not remembered, no harm done */ } };
-const wasFolded = () => { try { return localStorage.getItem('panel') === 'folded'; } catch { return false; } };
+const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* not remembered, no harm done */ } };
+const recall = (key) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
+const remember = (folded) => keep('panel', folded ? 'folded' : '');
+const wasFolded = () => recall('panel') === 'folded';
 
 function showPanel(on) {
   if (on !== open) steady(() => { open = on; document.querySelector('.cols').classList.toggle('with-panel', on); $('panel').hidden = !on; });
@@ -351,7 +361,7 @@ function showPanel(on) {
 }
 
 function foldButton() {
-  const b = el('button', { className: 'quiet', textContent: t('common.fold') });
+  const b = el('button', { className: 'quiet fold', textContent: t('common.fold') });
   b.onclick = () => {
     if (art.notes.length) { remember(true); showPanel(false); $('notes').focus(); return; }
     if (!asking) { sel = null; marks(); }
@@ -363,54 +373,85 @@ function foldButton() {
 $('panel').hidden = true;
 $('notes').onclick = () => { if (art.notes.length) remember(open); showPanel(!open); };
 // There is little room next to Google's answer: the panel opens there only on request.
-narrow.onchange = () => { if (art) showPanel(narrow.matches ? open && !!sel : open || (!!art.notes.length && !wasFolded())); };
+narrow.onchange = () => { if (art) showPanel(open && (!narrow.matches || !!sel)); };
 
+// The panel has three parts: a header, the place in the text with one conversation about it,
+// and a question box that is always at the bottom.
 function panel() {
   const p = $('panel');
   showPanel(open);
+  const title = el('h2', { textContent: t('panel.title') });
+  const body = el('div', { className: 'body' });
   if (!sel) {
-    p.replaceChildren(el('div', { className: 'row spread' }, el('h2', { textContent: t('panel.title') }), foldButton()));
-    for (const n of art.notes) {
-      const go = el('button', { className: 'link', textContent: n.quote || (holder(n.block)?.querySelector('.dst') || holder(n.block))?.textContent.slice(0, 110) || t('panel.fragment') });
-      go.onclick = () => { choose(n.block, n.quote || ''); holder(n.block)?.scrollIntoView({ block: 'center' }); };
-      p.append(el('div', { className: 'item' }, go, el('small', { textContent: n.messages[0]?.q || '' })));
-    }
+    body.append(...art.notes.map(noteItem));
+    p.replaceChildren(grip, el('div', { className: 'head' }, title, foldButton()), body);
     return;
   }
-  const b = art.blocks[sel.block];
-  const back = el('button', { className: 'quiet', textContent: t('panel.all') });
+  const { block, quote } = sel, b = art.blocks[block], code = b.kind === 'code', short = quote && quote.length <= 80 && !code;
+  const back = el('button', { className: 'quiet', textContent: '‹ ' + t('panel.all') + ' · ' + art.notes.length });
   back.onclick = () => { sel = null; marks(); panel(); };
-  p.replaceChildren(el('div', { className: 'row spread' }, el('h2', { textContent: t(sel.quote ? 'panel.selected' : 'panel.fragment') }), el('div', { className: 'row' }, ...(art.notes.length ? [back] : []), foldButton())));
-  if (sel.quote) p.append(el('blockquote', { textContent: sel.quote }));
-  if (b.kind !== 'code') {
-    const again = el('button', { className: 'quiet', textContent: t('panel.retranslate'), disabled: art.running });
-    again.onclick = () => translate([sel.block]);
-    p.append(el('div', { className: 'orig' }, renderInline(b.src, b.links)), again);
-  }
-  for (const n of art.notes.filter((n) => n.block === sel.block)) p.append(noteView(n));
 
-  const live = el('section', { className: 'note', id: 'live', hidden: true });
-  const quick = el('div', { className: 'row quick' });
-  const variants = b.kind === 'code'
-    ? ['code', 'codeRisks']
-    : ['simple', 'why', 'example'];
-  if (sel.quote && sel.quote.length <= 80 && b.kind !== 'code') {
+  // The place in the text: a few lines, the rest on a click. The original is folded.
+  const place = el('blockquote', { className: 'clamp', textContent: quote || wording(block) });
+  place.onclick = () => { if (getSelection().isCollapsed) place.classList.toggle('clamp'); };
+  body.append(place);
+  if (!code) {
+    const again = el('button', { className: 'quiet', textContent: t('panel.retranslate'), disabled: art.running });
+    again.onclick = () => translate([block]);
+    const orig = el('details', { className: 'orig', open: recall('original') === 'open' }, el('summary', { textContent: t('panel.original') }), el('div', {}, renderInline(b.src, b.links)), again);
+    orig.ontoggle = () => keep('original', orig.open ? 'open' : '');
+    body.append(orig);
+  }
+  if (short) body.append(ruleForm(block, quote));
+  const here = art.notes.filter((n) => n.block === block);
+  for (const n of here) if ((n.quote || '') === quote) body.append(...thread(n));
+  body.append(el('section', { id: 'live', hidden: true }));
+  if (!quote) body.append(...here.filter((n) => n.quote).map(noteItem));
+
+  const quick = el('div', { className: 'row' });
+  if (short) {
     const inside = el('button', { textContent: t(settings.explain === 'google' ? 'term.google' : 'panel.inText') });
-    inside.onclick = () => openTerm(sel.quote, holder(sel.block));
+    inside.onclick = () => openTerm(quote, holder(block));
     quick.append(inside);
   }
-  for (const v of variants) {
+  for (const v of code ? ['code', 'codeRisks'] : ['simple', 'why', 'example']) {
     const btn = el('button', { textContent: t(`quick.${v}`), disabled: asking });
     btn.onclick = () => ask(t(`quick.${v}.q`));
     quick.append(btn);
   }
-  const box = el('textarea', { rows: 3, placeholder: t('panel.question'), ariaLabel: t('panel.question') });
+  const box = el('textarea', { rows: 2, placeholder: t('panel.question'), ariaLabel: t('panel.question') });
   const send = el('button', { className: 'primary', textContent: t('panel.ask'), disabled: asking });
   send.onclick = () => ask(box.value);
   box.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(box.value); } };
-  p.append(live, quick, box, send);
-  if (sel.quote && sel.quote.length <= 80 && b.kind !== 'code') p.append(ruleForm(sel.block, sel.quote));
+  p.replaceChildren(grip, el('div', { className: 'head' }, art.notes.length ? back : title, foldButton()), body, el('div', { className: 'foot' }, quick, el('div', { className: 'send' }, box, send)));
 }
+
+// The edge of the panel can be dragged. In a narrow window the panel is at the bottom and its
+// height changes instead. A double click restores the usual size.
+const grip = el('div', { className: 'grip', tabIndex: 0, role: 'separator', title: t('panel.resize'), ariaLabel: t('panel.resize') });
+const sizeName = () => (narrow.matches ? 'panelHeight' : 'panelWidth');
+function resize(px) {
+  const root = document.documentElement;
+  if (px === null) { root.style.removeProperty('--' + sizeName()); keep(sizeName(), ''); return; }
+  const v = Math.round(narrow.matches ? Math.min(Math.max(px, 160), innerHeight - 160) : Math.min(Math.max(px, 280), innerWidth - 320));
+  root.style.setProperty('--' + sizeName(), v + 'px');
+  keep(sizeName(), v);
+}
+for (const k of ['panelWidth', 'panelHeight']) if (+recall(k)) document.documentElement.style.setProperty('--' + k, +recall(k) + 'px');
+const panelSize = () => { const r = $('panel').getBoundingClientRect(); return narrow.matches ? r.height : r.width; };
+grip.onpointerdown = (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  grip.setPointerCapture(e.pointerId);
+  const size = panelSize(), from = narrow.matches ? e.clientY : e.clientX;
+  grip.onpointermove = (m) => steady(() => resize(size + from - (narrow.matches ? m.clientY : m.clientX)));
+};
+grip.onlostpointercapture = () => { grip.onpointermove = null; };
+grip.ondblclick = () => steady(() => resize(null));
+grip.onkeydown = (e) => {
+  const by = { ArrowLeft: 20, ArrowUp: 20, ArrowRight: -20, ArrowDown: -20 }[e.key];
+  if (by) { e.preventDefault(); steady(() => resize(panelSize() + by)); }
+};
 
 // ruleForm remembers how to write the selected term and fixes it in the article.
 function ruleForm(block, quote) {
@@ -450,34 +491,38 @@ const plain = (html) => new DOMParser().parseFromString(html, 'text/html').body.
 
 function choose(block, quote) {
   if (asking) return; // an answer is still being written, do not lose it
+  // A click on a paragraph with a single conversation opens that conversation.
+  const here = art.notes.filter((n) => n.block === block);
+  if (!quote && here.length === 1) quote = here[0].quote || '';
   sel = { block, quote };
   marks();
   panel();
   showPanel(true);
-  $('panel').scrollTop = 0;
 }
 
-async function ask(question) {
-  question = question.trim();
-  if (!question || asking) return;
+async function ask(text) {
+  const asked = text.trim();
+  if (!asked || asking) return;
   asking = true;
   showError('');
   const at = sel;
   // Continue the last conversation about the same place.
   const same = art.notes.filter((n) => n.block === at.block && (n.quote || '') === at.quote).pop();
-  for (const b of $('panel').querySelectorAll('button')) b.disabled = true;
+  for (const b of $('panel').querySelectorAll('button:not(.fold)')) b.disabled = true;
   const live = $('live');
   const answer = el('div', { className: 'a waiting', textContent: t('panel.thinking') });
-  live.replaceChildren(el('p', { className: 'q', textContent: question }), answer);
+  live.replaceChildren(question(asked), answer);
   live.hidden = false;
-  live.scrollIntoView({ block: 'nearest' });
-  let text = '', note = null, error = '';
+  live.style.minHeight = $('panel').querySelector('.body').clientHeight - 40 + 'px'; // room for the answer below the question
+  live.scrollIntoView({ block: 'start' });
+  $('panel').querySelector('textarea').value = '';
+  let got = '', note = null, error = '';
   try {
-    await stream(path + '/ask', { note: same?.id || '', block: at.block, quote: at.quote, question }, (ev) => {
-      if (ev.text) text += ev.text;
+    await stream(path + '/ask', { note: same?.id || '', block: at.block, quote: at.quote, question: asked }, (ev) => {
+      if (ev.text) got += ev.text;
       if (ev.error) error = ev.error;
       if (ev.note) note = ev.note;
-      if (text) { answer.classList.remove('waiting'); answer.replaceChildren(renderMarkdown(text)); }
+      if (got) { answer.classList.remove('waiting'); answer.replaceChildren(renderMarkdown(got)); }
     });
     if (!note && !error) error = t('panel.broken');
   } catch (e) { error = e.message; }
@@ -485,13 +530,13 @@ async function ask(question) {
   if (note) {
     const i = art.notes.findIndex((n) => n.id === note.id);
     if (i >= 0) art.notes[i] = note; else art.notes.push(note);
-    const top = $('panel').scrollTop;
+    const top = $('panel').querySelector('.body').scrollTop;
     marks();
     panel();
-    $('panel').scrollTop = top;
+    $('panel').querySelector('.body').scrollTop = top;
   } else {
     panel();
-    $('panel').querySelector('textarea').value = question;
+    $('panel').querySelector('textarea').value = asked;
     showError(error);
   }
 }

@@ -16,6 +16,7 @@ const APP = 'app://readacross/';
 const BAR = 88; // tabs and address
 const GO = 44; // the translation strip below them
 const SIDE_HEAD = 42;
+const SIDE_GRIP = 6; // its left edge, which can be dragged
 const SIDE_FOLDED = 40; // width of the folded Google panel
 
 // Runs inside the web page, in a world isolated from its scripts.
@@ -48,6 +49,7 @@ class Browser {
     this.api = api;
     this.bar.webContents.loadURL(APP + 'toolbar.html');
     const saved = readJSON(this.sessionFile);
+    if (Number.isFinite(saved?.side)) this.sideWidth = saved.side;
     this.add({ kind: 'home' }, { activate: false });
     for (const s of saved?.tabs || []) {
       if (s.kind === 'web' && isWeb(s.url)) this.add({ kind: 'web', url: s.url, title: s.title }, { activate: false });
@@ -133,15 +135,15 @@ class Browser {
     const top = BAR + (this.offer ? GO : 0);
     const h = Math.max(0, height - top);
     const folded = !!this.side?.folded;
-    const side = !this.side || this.side.tab !== this.active ? 0 : folded ? SIDE_FOLDED : Math.round(Math.min(Math.max(width * 0.42, 380), 640));
+    const side = !this.side || this.side.tab !== this.active ? 0 : folded ? SIDE_FOLDED : Math.round(this.sideWidth ? Math.max(Math.min(this.sideWidth, width - 320), 320) : Math.min(Math.max(width * 0.42, 380), 640));
     this.bar.setBounds({ x: 0, y: 0, width, height: top });
     for (const x of this.tabs) {
       x.view?.setBounds({ x: 0, y: top, width: x === this.active ? width - side : width, height: h });
       x.view?.setVisible(x === this.active);
     }
     if (this.side) {
-      this.side.head.setBounds({ x: width - side, y: top, width: side, height: folded ? h : SIDE_HEAD });
-      this.side.view.setBounds({ x: width - side, y: top + SIDE_HEAD, width: side, height: Math.max(0, h - SIDE_HEAD) });
+      this.side.head.setBounds({ x: width - side, y: top, width: side, height: h });
+      this.side.view.setBounds({ x: width - side + SIDE_GRIP, y: top + SIDE_HEAD, width: Math.max(0, side - SIDE_GRIP), height: Math.max(0, h - SIDE_HEAD) });
       this.side.head.setVisible(side > 0);
       this.side.view.setVisible(side > 0 && !folded);
     }
@@ -263,7 +265,7 @@ class Browser {
     if (!this.side) {
       const head = new WebContentsView(), view = new WebContentsView({ webPreferences: { session: this.web } });
       this.side = { head, view };
-      for (const v of [head, view]) this.win.contentView.addChildView(v, 0);
+      for (const v of [view, head]) this.win.contentView.addChildView(v, 0); // the strip is below: only its edge shows beside the page
       head.webContents.loadURL(APP + 'side.html');
       const p = view.webContents;
       // Sources from the answer open in a normal tab, the panel itself stays on Google.
@@ -283,6 +285,14 @@ class Browser {
   }
 
   foldSide() { if (this.side) { this.side.folded = !this.side.folded; this.sideChanged(); } }
+
+  // The width is remembered, null returns the usual one.
+  sizeSide(width) {
+    this.sideWidth = Number.isFinite(width) ? Math.round(width) : null;
+    this.layout();
+    clearTimeout(this.sizing);
+    this.sizing = setTimeout(() => this.saveSession(), 300); // not on every step of a drag
+  }
 
   closeSide() {
     const s = this.side;
@@ -359,7 +369,11 @@ class Browser {
       back: !!h?.canGoBack() && tab.kind !== 'article', forward: !!h?.canGoForward() && tab.kind !== 'article',
       item: !!(tab && this.itemOf()), bookmarked: !!this.library.bookmarkOf(url), canBookmark: isWeb(url), flash: this.flash,
     });
-    if (this.ready) writeAtomic(this.sessionFile, JSON.stringify({ active: this.tabs.indexOf(tab), tabs: this.tabs.map(({ kind, url: u, article, file, title }) => ({ kind, url: u, article, file, title })) }));
+    this.saveSession();
+  }
+
+  saveSession() {
+    if (this.ready) writeAtomic(this.sessionFile, JSON.stringify({ active: this.tabs.indexOf(this.active), side: this.sideWidth || undefined, tabs: this.tabs.map(({ kind, url: u, article, file, title }) => ({ kind, url: u, article, file, title })) }));
   }
 
   // tell notifies our own page of an event: the data in it is only ours.
