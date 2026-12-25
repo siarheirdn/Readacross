@@ -5,8 +5,6 @@ let art = null;
 let base = {}; // the shared dictionary
 let settings = null;
 let choosing = false; // the language menu for a new translation is open
-let sel = null; // the selected fragment: {block, quote}
-let asking = false;
 const shown = []; // what is already drawn, so that the text is not redrawn without need
 
 const holder = (i) => $('text').querySelector(`[data-b="${i}"]`);
@@ -75,7 +73,7 @@ function marks() {
   const counts = new Set(art.notes.map((n) => n.block));
   for (const h of $('text').querySelectorAll('[data-b]')) {
     h.classList.toggle('noted', counts.has(+h.dataset.b));
-    h.classList.toggle('active', !!sel && +h.dataset.b === sel.block);
+    h.classList.toggle('active', !!at && !!kind && +h.dataset.b === at.block);
   }
 }
 
@@ -102,7 +100,6 @@ const canContinue = () => started() && !art.running && $('target').value === art
 function startLabel(fresh = !started()) {
   const rest = canContinue();
   $('start').querySelector('.primary').textContent = rest ? t('start.rest', { n: untranslated() }) : t(!fresh && translated($('target').value) ? 'read.again' : 'start.button');
-  $('again').hidden = !rest;
 }
 
 const translated = (lang) => (lang === art.lang ? started() : !!art.other?.[lang]);
@@ -132,7 +129,7 @@ function showReady() {
 
 async function redraw() {
   shown.length = 0;
-  for (const b of $('text').querySelectorAll('.termbox')) closeTerm(b);
+  release();
   await load();
 }
 
@@ -157,21 +154,21 @@ function status() {
   $('status').textContent = art.running && !art.guide ? t('status.reading') : art.running ? t(done < text.length ? 'status.translating' : 'status.fixing', p) : !fresh && done < text.length ? t('status.partial', p) : fresh ? '' : t('status.complete', p);
   progress(done, text.length, fresh);
   document.body.classList.toggle('fresh', fresh);
-  $('views').hidden = fresh;
+  $('views').hidden = $('translation').hidden = fresh;
+  $('translation').disabled = art.running;
   besideButton();
-  document.querySelector('.bar').hidden = fresh;
   $('start').hidden = art.running || !(fresh || choosing);
   $('start').classList.toggle('drop', !fresh); // for a translated article this is a menu under the button
   startLabel(fresh);
   showReady();
   const from = source();
-  $('way').textContent = (from ? languageName(from) + ' ' : '') + '→ ' + languageName(art.lang);
-  $('way').disabled = art.running;
-  $('way').setAttribute('aria-expanded', !$('start').hidden);
+  $('views').children[0].textContent = from ? ownName(from) : t('view.original');
+  $('views').children[1].textContent = ownName(art.lang);
   $('run').hidden = !art.running && (fresh || done === text.length);
   $('run').textContent = art.running ? t('status.stop') : t('start.rest', { n: text.length - done });
   $('run').classList.toggle('primary', !art.running);
   if (art.error) showError(art.error);
+  place();
 }
 
 async function load() {
@@ -184,8 +181,10 @@ async function load() {
   if (look) showSize(look.size);
   art = fresh;
   if (first) {
-    $('site').hidden = !/^https?:/.test(art.url);
     $('text').innerHTML = art.skeleton; // built in extract.js from allowed tags
+    $('text').append(dots, card);
+    $('site').hidden = !/^https?:/.test(art.url);
+    if (!$('site').hidden) $('site').textContent = new URL(art.url).hostname.replace(/^www\./, '') + ' \u2197';
   }
   $('text').lang = started() ? art.lang : '';
   $('text').dir = started() && /^(ar|fa|he)$/.test(art.lang) ? 'rtl' : 'auto';
@@ -196,10 +195,10 @@ async function load() {
   marks();
   paintTerms();
   document.title = $('text').querySelector('h1')?.querySelector('.dst')?.textContent || art.title;
+  $('title').textContent = document.title;
   if (first) {
     const side = await api('GET', '/api/side'); // after a reload Google's answer is still there
-    if (side.article === id) { google = { term: side.term, quote: side.term }; tab = 'google'; }
-    panel(); showPanel((art.notes.length > 0 || !!google) && !narrow.matches && !wasFolded());
+    if (side.article === id) { google = { term: side.term, quote: side.term }; panel(); showPanel(true); }
     startAtOnce();
   }
   if (art.running) setTimeout(() => load().catch((e) => showError(e.message)), 1000);
@@ -226,94 +225,9 @@ function paintTerms() {
   linkTerms();
 }
 
-// openTerm opens an explanation below the paragraph with the term. An explanation can
-// have its own terms, they open below it.
-function openTerm(term, from) {
-  const outer = from.closest('.termbox');
-  const h = from.closest('[data-b]');
-  const block = +(outer ? outer.dataset.block : h.dataset.b);
-  const anchor = outer || h.closest('table') || h;
-  const key = termKey(term);
-  const id = block + ':' + (outer ? outer.dataset.id + '>' : '') + key;
-  const old = [...$('text').querySelectorAll('.termbox')].find((b) => b.dataset.id === id);
-  if (old) { closeTerm(old); return; }
-
-  const ready = explained(key);
-  const byGoogle = settings.explain === 'google';
-  const search = () => askGoogle(term, block, from.classList.contains('term') ? from.textContent.trim() : term);
-  if (byGoogle && !ready) { search(); return; } // the answer opens in the side panel
-
-  const body = el('div', { className: 'a' });
-  const here = el('p', { className: 'here' });
-  const links = el('ul', { className: 'links' });
-  const close = el('button', { className: 'quiet', textContent: t('term.close') });
-  const more = el('button', { className: 'quiet', textContent: t('term.ask') });
-  const redo = el('button', { className: 'quiet', textContent: t('term.again') });
-  const box = el('section', { className: 'termbox' }, el('strong', { className: 'name', textContent: term }), body, here, links, el('div', { className: 'row' }, more, redo, close));
-  box.dataset.id = id;
-  box.dataset.block = block;
-  box.setAttribute('aria-label', t('terms.explanation') + ': ' + term);
-  box.stop = new AbortController();
-  box.trigger = from.classList.contains('term') ? from : null;
-  close.onclick = () => { closeTerm(box); box.trigger?.focus(); };
-  more.onclick = () => choose(block, term);
-  redo.onclick = () => (byGoogle ? search() : fetchTerm());
-  if (outer) outer.append(box); else anchor.after(box);
-  box.trigger?.setAttribute('aria-expanded', 'true');
-
-  const putHere = (text) => here.replaceChildren(...(text ? [el('strong', { textContent: t('term.here') + ' ' }), ...renderMarkdown(text.replace(/\s*\n\s*/g, ' ')).firstChild.childNodes] : []));
-  const show = (x) => {
-    body.className = 'a';
-    body.replaceChildren(renderMarkdown(x.text));
-    putHere(x.here);
-    redo.textContent = t(byGoogle ? 'term.google' : x.shared ? 'term.forArticle' : 'term.again');
-    links.replaceChildren(...(x.links || []).filter((l) => webURL(l.url)).map((l) => el('li', {}, el('a', { href: l.url, target: '_blank', rel: 'noreferrer', textContent: l.title }), el('small', { textContent: ' ' + new URL(l.url).hostname }))));
-    paintTerms();
-  };
-  const fetchTerm = async () => {
-    redo.disabled = true;
-    for (const b of box.querySelectorAll('.termbox')) closeTerm(b);
-    body.className = 'a waiting';
-    body.textContent = t('term.writing');
-    links.replaceChildren();
-    putHere('');
-    try {
-      let done = null;
-      await stream(path + '/term', { term, block, parent: outer ? outer.querySelector('.name').textContent : '' }, (ev) => {
-        if (ev.body) {
-          body.className = 'a';
-          body.replaceChildren(renderMarkdown(ev.body.replace(/<[^>]*$/, ''))); // the last tag may be incomplete
-          putHere(ev.here.replace(/<[^>]*$/, ''));
-          links.replaceChildren(el('li', { className: 'hint waiting', textContent: t('term.searching') }));
-        }
-        if (ev.error) throw new Error(ev.error);
-        if (ev.term) done = ev.term;
-      }, box.stop.signal);
-      if (!done) throw new Error(t('term.broken'));
-      art.terms[key] = done;
-      base[key] = { term, as: '', ...base[key], text: done.text, links: done.links };
-      show(done);
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-      body.className = 'a error';
-      body.textContent = e.message;
-      links.replaceChildren();
-    } finally { redo.disabled = false; }
-  };
-  if (ready) show(ready); else fetchTerm();
-}
-
-function closeTerm(box) {
-  for (const b of [box, ...box.querySelectorAll('.termbox')]) {
-    b.stop.abort(); // do not spend the limit on what is already closed
-    b.trigger?.setAttribute('aria-expanded', 'false');
-  }
-  box.remove();
-}
-
 // stream reads the server's answer line by line, every line is a separate event.
-async function stream(url, body, onEvent, signal) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+async function stream(url, body, onEvent) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error((await r.json()).error);
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = '';
@@ -332,67 +246,27 @@ async function translate(blocks) {
   try { await api('POST', path + '/translate', { blocks }); await load(); } catch (e) { showError(e.message); }
 }
 
-const question = (text) => el('p', { className: 'q', textContent: text });
-
-// thread shows one conversation: questions stand out, answers are plain text.
-function thread(n) {
-  const del = el('button', { className: 'quiet', textContent: t('common.delete') });
-  del.onclick = async () => {
-    if (!confirm(t('panel.confirmDelete'))) return;
-    try {
-      await api('DELETE', `${path}/notes/${n.id}`);
-      art.notes = art.notes.filter((x) => x.id !== n.id);
-      marks(); panel();
-    } catch (e) { showError(e.message); }
-  };
-  return [...n.messages.flatMap((m) => [question(m.q), el('div', { className: 'a' }, renderMarkdown(m.a))]), del];
-}
-
-const wording = (block) => { const h = holder(block); return ((h?.querySelector('.dst') || h)?.textContent || '').trim(); };
-
-// noteItem is a line in a list of conversations, it opens the conversation.
-function noteItem(n) {
-  const go = el('button', { className: 'link clamp', textContent: n.quote || wording(n.block) || t('panel.fragment') });
-  go.onclick = () => { choose(n.block, n.quote || ''); holder(n.block)?.scrollIntoView({ block: 'center' }); };
-  return el('div', { className: 'item' }, go, el('small', { textContent: n.messages.map((m) => m.q).join(' · ') }));
-}
-
-// One panel on the right with two tabs: Google's answer about a term, and questions to the model.
-// Both are about the same place in the text. The panel stays closed for other articles too, until
-// the user asks for an explanation. In a narrow window it lies over the text.
+// The panel on the right shows Google's answer about a term. In a narrow window it lies over the text.
 const narrow = matchMedia('(max-width: 900px)');
 let open = false;
-let tab = 'model';
-let google = null; // what Google is explaining: {term, quote}, quote is how it is written in the text
+let google = null; // the term Google is explaining: {term, quote}, quote is how it is written in the text
 const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* not remembered, no harm done */ } };
 const recall = (key) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
-const remember = (folded) => keep('panel', folded ? 'folded' : '');
-const wasFolded = () => recall('panel') === 'folded';
 
 function showPanel(on) {
   if (on !== open) steady(() => { open = on; document.querySelector('.cols').classList.toggle('with-panel', on); $('panel').hidden = !on; });
-  $('notes').textContent = t('panel.title') + (art.notes.length ? ' · ' + art.notes.length : '');
-  $('notes').setAttribute('aria-expanded', open);
-  $('notes').hidden = !art.notes.length && !google && !open; // nothing has been asked yet, so there is nothing to open
+  card.side = '';
+  arrange();
   place();
 }
-
-function closePanel() {
-  remember(true);
-  if (!asking) { sel = null; marks(); }
-  showPanel(false);
-}
-
 $('panel').hidden = true;
-$('notes').onclick = () => { if (open) { closePanel(); return; } remember(false); panel(); showPanel(true); };
-narrow.onchange = () => { if (art && narrow.matches) showPanel(false); };
 
 // Google's page is a separate view that the program puts over the empty place in the panel,
 // so it has to know where that place is. Only the latest position matters.
 let placed = '', placing = false;
 async function place() {
   const slot = $('slot');
-  const r = open && slot && !document.querySelector('dialog[open]') ? slot.getBoundingClientRect() : null;
+  const r = open && slot && !choosing && !document.querySelector('dialog[open], :popover-open') ? slot.getBoundingClientRect() : null;
   const now = JSON.stringify({ article: id, rect: r && { x: r.x, y: r.y, width: r.width, height: r.height }, scale: devicePixelRatio });
   if (now === placed) return;
   placed = now;
@@ -403,43 +277,18 @@ async function place() {
 }
 const watch = new ResizeObserver(place);
 addEventListener('resize', place);
-document.addEventListener('toggle', place, true); // our dialogs must not be under Google's page
+document.addEventListener('toggle', place, true); // our dialogs and menus must not be under Google's page
 
-async function askGoogle(term, block, quote) {
+async function askGoogle(term, quote) {
   try { await api('POST', '/api/side', { term }); } catch (e) { showError(e.message); return; }
   google = { term, quote };
-  if (!asking) { sel = { block, quote }; marks(); }
-  tab = 'google';
-  remember(false);
   panel();
   showPanel(true);
 }
 // Google's page was closed or taken by another article.
-document.addEventListener('side', () => { google = null; if (tab === 'google') { tab = 'model'; if (art) { panel(); showPanel(false); } } });
+document.addEventListener('side', () => { google = null; if (art) showPanel(false); });
 
-const isShort = (at) => !!at?.quote && at.quote.length <= 80 && art.blocks[at.block].kind !== 'code';
-
-function switchTo(name) {
-  if (name === 'google' && isShort(sel) && google?.quote !== sel.quote) { askGoogle(sel.quote, sel.block, sel.quote); return; }
-  tab = name;
-  panel();
-}
-
-function panelHead() {
-  const one = (name, text) => {
-    const b = el('button', { type: 'button', role: 'tab', textContent: text });
-    b.setAttribute('aria-selected', tab === name);
-    b.onclick = () => switchTo(name);
-    return b;
-  };
-  const close = el('button', { className: 'quiet', title: t('common.close'), ariaLabel: t('common.close') }, icon('m4 4 8 8m0-8-8 8'));
-  close.onclick = () => { closePanel(); $('notes').focus(); };
-  const tabs = el('div', { className: 'tabs', role: 'tablist' }, one('google', 'Google'), one('model', t('panel.model') + (art.notes.length ? ' · ' + art.notes.length : '')));
-  return el('div', { className: 'head' }, tabs, close);
-}
-
-function googlePanel() {
-  if (!google) return [el('div', { className: 'body' }, el('p', { className: 'hint', textContent: t('panel.hintGoogle') }))];
+function panel() {
   const note = el('small', { role: 'status' });
   const save = el('button', { textContent: t('side.keep'), title: t('side.keepHint') });
   save.onclick = async () => {
@@ -448,66 +297,11 @@ function googlePanel() {
   };
   const out = el('button', { textContent: t('side.tab') });
   out.onclick = () => api('POST', '/api/side/tab').catch((e) => showError(e.message));
-  return [el('div', { className: 'about' }, el('strong', { textContent: google.term, title: google.term }), save, out, note), el('div', { id: 'slot' })];
-}
-
-function panel() {
-  const parts = tab === 'google' ? googlePanel() : modelPanel();
-  $('panel').replaceChildren(grip, panelHead(), ...parts);
+  const close = el('button', { className: 'quiet', title: t('common.close'), ariaLabel: t('common.close') }, icon('m4 4 8 8m0-8-8 8'));
+  close.onclick = () => api('POST', '/api/side/close').catch((e) => showError(e.message));
+  $('panel').replaceChildren(grip, el('div', { className: 'about' }, el('strong', { textContent: google.term, title: google.term }), save, out, close, note), el('div', { id: 'slot' }));
   watch.disconnect();
-  if ($('slot')) watch.observe($('slot'));
-  showPanel(open);
-}
-
-// Questions to the model: the place in the text with one conversation about it, and a question
-// box that is always at the bottom. Without a chosen place it is a list of conversations.
-let live = null; // the question being answered now
-function modelPanel() {
-  const body = el('div', { className: 'body' });
-  if (!sel) {
-    body.append(...(art.notes.length ? art.notes.map(noteItem) : [el('p', { className: 'hint', textContent: t('panel.hintModel') })]));
-    return [body];
-  }
-  const { block, quote } = sel, b = art.blocks[block], code = b.kind === 'code', short = isShort(sel);
-  if (art.notes.length) {
-    const back = el('button', { className: 'quiet back', textContent: '‹ ' + t('panel.all'), disabled: asking });
-    back.onclick = () => { sel = null; marks(); panel(); };
-    body.append(back);
-  }
-
-  // The place in the text: a few lines, the rest on a click. The original is folded.
-  const place = el('blockquote', { className: 'clamp', textContent: quote || wording(block) });
-  place.onclick = () => { if (getSelection().isCollapsed) place.classList.toggle('clamp'); };
-  body.append(place);
-  if (!code) {
-    const again = el('button', { className: 'quiet', textContent: t('panel.retranslate'), disabled: art.running });
-    again.onclick = () => translate([block]);
-    const orig = el('details', { className: 'orig', open: recall('original') === 'open' }, el('summary', { textContent: t('panel.original') }), el('div', {}, renderInline(b.src, b.links)), again);
-    orig.ontoggle = () => keep('original', orig.open ? 'open' : '');
-    body.append(orig);
-  }
-  if (short) body.append(ruleForm(block, quote));
-  const here = art.notes.filter((n) => n.block === block);
-  for (const n of here) if ((n.quote || '') === quote) body.append(...thread(n));
-  if (live) body.append(live);
-  if (!quote) body.append(...here.filter((n) => n.quote).map(noteItem));
-
-  const quick = el('div', { className: 'row' });
-  if (short && settings.explain !== 'google') {
-    const inside = el('button', { textContent: t('panel.inText') });
-    inside.onclick = () => openTerm(quote, holder(block));
-    quick.append(inside);
-  }
-  for (const v of code ? ['code', 'codeRisks'] : ['simple', 'why', 'example']) {
-    const btn = el('button', { textContent: t(`quick.${v}`), disabled: asking });
-    btn.onclick = () => ask(t(`quick.${v}.q`));
-    quick.append(btn);
-  }
-  const box = el('textarea', { rows: 2, placeholder: t('panel.question'), ariaLabel: t('panel.question') });
-  const send = el('button', { className: 'primary', textContent: t('panel.ask'), disabled: asking });
-  send.onclick = () => ask(box.value);
-  box.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(box.value); } };
-  return [body, el('div', { className: 'foot' }, quick, el('div', { className: 'send' }, box, send))];
+  watch.observe($('slot'));
 }
 
 // The edge of the panel can be dragged. A double click restores the usual width.
@@ -535,134 +329,16 @@ grip.onkeydown = (e) => {
   if (by) { e.preventDefault(); steady(() => resize(panelSize() + by)); }
 };
 
-// ruleForm remembers how to write the selected term and fixes it in the article.
-function ruleForm(block, quote) {
-  const start = el('button', { textContent: t('rule.button') });
-  const box = el('section', { className: 'note' }, start);
-  start.onclick = async () => {
-    const term = el('input', { spellcheck: false });
-    const as = el('input', { spellcheck: false, placeholder: t('rule.asEmpty') });
-    const note = el('small', { role: 'status' });
-    const save = el('button', { className: 'primary', textContent: t('rule.save') });
-    box.replaceChildren(el('strong', { textContent: t('rule.title') }), field(t('rule.original'), '', term), field(t('rule.as'), '', as), el('div', { className: 'row' }, save, note));
-    save.onclick = async () => {
-      save.disabled = true;
-      note.className = '';
-      try {
-        const { saved, fixing } = await api('PUT', '/api/terms/' + art.lang, { term: term.value, as: as.value, article: art.id });
-        base[termKey(saved.term)] = saved;
-        shown.length = 0; // redraw the paragraphs with the new rule
-        await load();
-        box.replaceChildren(el('p', { textContent: t('rule.saved', { term: saved.term }) + (fixing ? ' ' + t('rule.fixing', { n: fixing }) : '') }));
-      } catch (e) { note.className = 'error'; note.textContent = e.message; save.disabled = false; }
-    };
-    const words = plain(art.blocks[block].src).toLowerCase();
-    if (words.includes(quote.toLowerCase())) { term.value = quote; term.focus(); return; }
-    // The selected word is already translated, but the original one has to be remembered.
-    note.textContent = t('rule.searching');
-    try {
-      const found = (await api('POST', path + '/original', { block, quote })).term;
-      if (!term.value) term.value = found;
-      note.textContent = found ? '' : t('rule.notFound');
-    } catch (e) { note.className = 'error'; note.textContent = e.message; }
-  };
-  return box;
-}
-
 const plain = (html) => new DOMParser().parseFromString(html, 'text/html').body.textContent;
 
-function choose(block, quote) {
-  if (asking) return; // an answer is still being written, do not lose it
-  // A click on a paragraph with a single conversation opens that conversation.
-  const here = art.notes.filter((n) => n.block === block);
-  if (!quote && here.length === 1) quote = here[0].quote || '';
-  sel = { block, quote };
-  tab = 'model';
-  remember(false);
-  marks();
-  panel();
-  showPanel(true);
-}
-
-async function ask(text) {
-  const asked = text.trim();
-  if (!asked || asking) return;
-  asking = true;
-  showError('');
-  const at = sel;
-  // Continue the last conversation about the same place.
-  const same = art.notes.filter((n) => n.block === at.block && (n.quote || '') === at.quote).pop();
-  live = el('section', { id: 'live' });
-  const answer = el('div', { className: 'a waiting', textContent: t('panel.thinking') });
-  live.replaceChildren(question(asked), answer);
-  panel();
-  live.style.minHeight = $('panel').querySelector('.body').clientHeight - 40 + 'px'; // room for the answer below the question
-  live.scrollIntoView({ block: 'start' });
-  let got = '', note = null, error = '';
-  try {
-    await stream(path + '/ask', { note: same?.id || '', block: at.block, quote: at.quote, question: asked }, (ev) => {
-      if (ev.text) got += ev.text;
-      if (ev.error) error = ev.error;
-      if (ev.note) note = ev.note;
-      if (got) { answer.classList.remove('waiting'); answer.replaceChildren(renderMarkdown(got)); }
-    });
-    if (!note && !error) error = t('panel.broken');
-  } catch (e) { error = e.message; }
-  asking = false;
-  live = null;
-  const top = $('panel').querySelector('.body')?.scrollTop || 0;
-  if (note) {
-    const i = art.notes.findIndex((n) => n.id === note.id);
-    if (i >= 0) art.notes[i] = note; else art.notes.push(note);
-    marks();
-    panel();
-    if (tab === 'model') $('panel').querySelector('.body').scrollTop = top;
-  } else {
-    panel();
-    const box = $('panel').querySelector('textarea');
-    if (box) box.value = asked;
-    showError(error);
-  }
-}
-
-// A selection may end outside the text but has to start in it. Otherwise pressing a button
-// on the right would count as a new selection and wipe what it has shown.
-let pressedInText = false;
-document.addEventListener('mousedown', (e) => { pressedInText = $('text').contains(e.target); });
-document.addEventListener('mouseup', (e) => {
-  if (e.button !== 0 || !pressedInText) return;
-  // The browser clears the old selection after mouseup, so wait.
-  setTimeout(() => {
-    const s = getSelection();
-    const quote = s.toString().trim();
-    if (!quote && e.target.closest?.('a, .term')) return;
-    const from = quote ? s.getRangeAt(0).startContainer : e.target;
-    const h = (from.nodeType === Node.TEXT_NODE ? from.parentElement : from).closest?.('[data-b]');
-    // A plain click does not open the panel if nothing has been asked about this paragraph.
-    // Over the text the panel closes on a click beside it.
-    if (!quote && open && narrow.matches) { closePanel(); return; }
-    if (h && (quote || open || h.classList.contains('noted'))) choose(+h.dataset.b, quote.slice(0, 4000));
-  });
-});
-$('text').addEventListener('click', (e) => {
-  const t = e.target.closest('.term');
-  if (t && getSelection().isCollapsed) openTerm(t.dataset.term, t);
-});
-$('text').addEventListener('keydown', (e) => {
-  if (!e.target.classList.contains('term') || (e.key !== 'Enter' && e.key !== ' ')) return;
-  e.preventDefault();
-  openTerm(e.target.dataset.term, e.target);
-});
 function closeMenu() { if (!choosing) return; choosing = false; $('target').value = art.lang; status(); }
-$('way').onclick = () => { if (choosing) closeMenu(); else document.dispatchEvent(new CustomEvent('choose')); };
-document.addEventListener('mousedown', (e) => { if (!e.target.closest('#start, #way')) closeMenu(); });
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('#start')) closeMenu(); });
 addEventListener('blur', closeMenu);
-$('start').onkeydown = (e) => { if (e.key === 'Escape') { closeMenu(); $('way').focus(); } };
+$('start').onkeydown = (e) => { if (e.key === 'Escape') { closeMenu(); $('translation').focus(); } };
 $('start').onsubmit = (e) => {
   e.preventDefault();
   if (canContinue()) { choosing = false; translate([]); } else translateAll();
 };
-$('again').onclick = () => translateAll();
 
 // "Translate" was pressed on a page, so the translation starts right after the article opens.
 // It waits for a second press if the text is very long or already in this language.
@@ -699,7 +375,7 @@ document.addEventListener('choose', () => { if (!art.running && started()) choos
 function exportArticle() {
   const box = $('text').cloneNode(true);
   const both = document.body.classList.contains('both');
-  for (const x of box.querySelectorAll('.termbox, .error, .skipnote')) x.remove();
+  for (const x of box.querySelectorAll('#dots, #card, .error, .skipnote')) x.remove();
   if (document.body.classList.contains('orig-only')) for (const x of box.querySelectorAll('.src:not(.only)')) { x.nextElementSibling?.remove(); x.className = 'src only'; }
   if (!both) for (const x of box.querySelectorAll('.src:not(.only)')) x.remove();
   for (const x of box.querySelectorAll('.src:not(.only)')) x.className = 'orig';
@@ -732,6 +408,7 @@ function resizeText(step) {
   settings.size = size;
   unlink();
   steady(() => showSize(size));
+  arrange();
   clearTimeout(sizing);
   sizing = setTimeout(() => { sizing = 0; api('PUT', '/api/settings', { size }).catch((e) => showError(e.message)); }, 400);
 }
@@ -743,8 +420,11 @@ function setView(view) {
     document.body.classList.toggle('both', view === 'both');
     document.body.classList.toggle('orig-only', view === 'original');
   });
-  for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.view === view);
+  $('views').children[0].setAttribute('aria-pressed', view !== 'translation');
+  $('views').children[1].setAttribute('aria-pressed', view !== 'original');
   besideButton();
+  card.side = '';
+  arrange();
   unlink();
   linkTerms();
 }
@@ -841,7 +521,7 @@ const tip = el('div', { id: 'tip', hidden: true, role: 'tooltip' });
 document.body.append(tip);
 function showTip(e) {
   const x = e.target.closest?.('.term.foreign');
-  tip.hidden = !x || getComputedStyle(x, '::after').content.includes('(');
+  tip.hidden = !x || !!explained(termKey(x.dataset.term)) || getComputedStyle(x, '::after').content.includes('(');
   if (tip.hidden) return;
   tip.textContent = x.dataset.orig;
   tip.lang = 'en';
@@ -866,7 +546,17 @@ function linkTerms() {
   }
   CSS.highlights.set('word', all);
 }
-for (const b of $('views').children) b.onclick = () => { setView(b.dataset.view); api('PUT', '/api/settings', { view: b.dataset.view }).catch((e) => showError(e.message)); };
+// Two languages, two switches: one shows one text, both show them side by side. One always stays on.
+function switchView(i) {
+  const on = [...$('views').children].map((b) => b.getAttribute('aria-pressed') === 'true');
+  on[i] = !on[i];
+  if (!on[0] && !on[1]) return;
+  settings.view = on[0] && on[1] ? 'both' : on[0] ? 'original' : 'translation';
+  setView(settings.view);
+  api('PUT', '/api/settings', { view: settings.view }).catch((e) => showError(e.message));
+}
+$('views').children[0].onclick = () => switchView(0);
+$('views').children[1].onclick = () => switchView(1);
 // An explanation was added to the dictionary: update it and the underlining in the text.
 document.addEventListener('terms', async () => {
   try { [art, base] = await Promise.all([api('GET', path), api('GET', '/api/terms/' + art.lang)]); paintTerms(); } catch (e) { showError(e.message); }
@@ -876,4 +566,40 @@ $('run').onclick = async () => {
   if (!art.running) return translate([]);
   try { await api('POST', path + '/stop'); } catch (e) { showError(e.message); }
 };
+
+// ---- the top row. An article has no separate address bar, so the row also does what the bar does elsewhere.
+const ownName = (code) => { const n = new Intl.DisplayNames([code, 'en'], { type: 'language' }).of(code); return n[0].toLocaleUpperCase(code) + n.slice(1); };
+const command = (action, value) => api('POST', '/api/bar', { action, value }).catch((e) => showError(e.message));
+$('home').onclick = () => command('home');
+
+function showAddress(on) {
+  $('title').hidden = on;
+  $('address').hidden = !on;
+  if (on) { $('address').value = art?.url || ''; $('address').focus(); $('address').select(); }
+}
+$('title').onclick = () => showAddress(true);
+$('address').onblur = () => showAddress(false);
+$('address').onkeydown = (e) => {
+  if (e.key === 'Escape') { e.stopPropagation(); showAddress(false); $('title').focus(); }
+  if (e.key === 'Enter' && $('address').value.trim()) { command('open', $('address').value); showAddress(false); }
+};
+document.addEventListener('address', () => showAddress(true));
+
+const menuItem = (text, onclick) => el('button', { type: 'button', role: 'menuitem', textContent: text, onclick: (e) => { e.currentTarget.closest('[popover]').hidePopover(); onclick(); } });
+$('translationMenu').append(menuItem(t('bar.other'), () => document.dispatchEvent(new CustomEvent('choose'))), menuItem(t('bar.again'), () => translateAll(art.lang)));
+let marked = { bookmarked: false, canBookmark: false };
+function showBar(x) {
+  marked = x;
+  $('home').hidden = x.tabs; // the row of tabs above has the same button
+  $('more').textContent = x.flash === 'saved' ? '\u2713' : '\u22EF';
+}
+document.addEventListener('bar', (e) => showBar(e.detail));
+api('GET', '/api/bar').then(showBar).catch(() => {});
+$('moreMenu').addEventListener('beforetoggle', (e) => {
+  if (e.newState !== 'open') return;
+  $('moreMenu').replaceChildren(
+    ...(marked.canBookmark ? [menuItem((marked.bookmarked ? '\u2713 ' : '') + t('menu.bookmark'), () => command('bookmark'))] : []),
+    menuItem(t('menu.groups'), () => command('groups')), menuItem(t('menu.save'), () => command('save')), menuItem(t('menu.print'), () => command('print')), el('hr'),
+    ...(art?.notes.length ? [menuItem(t('panel.title') + ' · ' + art.notes.length, listNotes)] : []), menuItem(t('nav.settings'), () => command('menu')));
+});
 load().catch((e) => showError(e.message));

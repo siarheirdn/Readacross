@@ -151,7 +151,14 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
     'GET side': () => json({ term: browser.side?.term || '', article: browser.side?.tab.article || '' }),
     'POST side/keep': async () => { await browser.keepSelection(); return json(true); },
     'POST side/tab': () => { const url = browser.side.view.webContents.getURL(); browser.closeSide(); browser.openURL(url); return json(true); },
+    'POST side/close': () => { browser.closeSide(); return json(true); },
     'PUT side/place': (_, { article: id, rect }) => { browser.placeSide(id, rect); return json(true); },
+    'GET bar': () => json(browser.barOf()),
+    'POST bar': (_, { action, value }) => {
+      if (!['home', 'open', 'bookmark', 'groups', 'save', 'print', 'menu'].includes(action)) throw new Fail(400, t('error.badRequest'));
+      browser.actions[action](value);
+      return json(true);
+    },
     'POST overlay/close': () => { browser.closeOverlay(); return json(true); },
     'POST articles/opened': (id) => { const a = article(id); a.opened = new Date().toISOString(); store.save(a); return json(true); },
     'POST articles/stop': (id) => { translator.stop(id); return json(true); },
@@ -194,11 +201,13 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
         send({ note });
       });
     },
-    'DELETE articles/notes': (id, _, noteID) => {
+    // Removes some questions about one place in the text and returns the conversations that are left.
+    'POST articles/forget': (id, { block, quote = '', questions }) => {
       const a = article(id);
-      a.notes = a.notes.filter((n) => n.id !== noteID);
+      for (const n of a.notes) if (n.block === block && (n.quote || '') === quote) n.messages = n.messages.filter((m) => !questions.includes(m.q));
+      a.notes = a.notes.filter((n) => n.messages.length);
       store.save(a);
-      return json(true);
+      return json(a.notes);
     },
     'POST articles/term': (id, { term, parent, block }) => {
       const a = article(id);
@@ -234,12 +243,12 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
     const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
     try {
       if (parts[0] === 'api') {
-        const [, group, id, action, sub] = parts;
+        const [, group, id, action] = parts;
         const route = routes[`${request.method} ${group}/${id}`] || routes[`${request.method} ${group}${action ? '/' + action : ''}`];
         if (!route) throw new Fail(404, t('error.badRequest'));
         const sent = request.method === 'POST' || request.method === 'PUT' ? await request.text() : '';
         const body = sent ? JSON.parse(sent) : {};
-        return await route(id, body, sub);
+        return await route(id, body);
       }
       if (url.pathname === '/locale.js') {
         // Pages need the interface strings at once, before their own scripts.

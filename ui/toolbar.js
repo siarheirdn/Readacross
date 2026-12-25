@@ -37,6 +37,7 @@ function drawTabs(s) {
 
 readacross.onState((s) => {
   $('go').hidden = !s.offer;
+  $('bar').hidden = s.compact;
   drawTabs(s);
   const at = s.active + ' ' + s.url;
   if (at !== shown) { shown = at; address.value = s.url; noteTyped(); }

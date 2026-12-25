@@ -1,0 +1,365 @@
+'use strict';
+// Points beside the text and the card with an answer. Point at a paragraph or a term and the
+// points show what can be asked about it: a filled one already has an answer, an empty one
+// sends a request to the model. The answer opens in a card as wide as the whole text.
+let at = null; // what the points are about: {block, quote, word, range, y, parent}
+let kind = ''; // which point is open in the card
+let held = false; // the card was opened or touched on purpose, so it does not follow the pointer
+let trail = []; // where to go back from a term opened inside the card
+const jobs = new Map(); // answers being written now: they are finished even if the card is closed
+const drafts = new Map(); // questions typed but not sent
+
+const dots = el('div', { id: 'dots', hidden: true, role: 'group' });
+const card = el('section', { id: 'card', hidden: true, tabIndex: -1, role: 'dialog' });
+
+const QUESTIONS = { explain: 'simple', example: 'example', code: 'code', codeRisks: 'codeRisks' };
+const NAMES = { explain: 'card.explain', example: 'quick.example', code: 'quick.code', codeRisks: 'quick.codeRisks', ask: 'card.ask', google: 'card.google', rule: 'card.rule', redo: 'read.again' };
+const HINTS = { ask: 'card.askHint', google: 'card.googleHint', rule: 'rule.title', redo: 'card.costs' };
+const isShort = (p) => !!p?.quote && p.quote.length <= 80 && art.blocks[p.block].kind !== 'code';
+const isTerm = (p, k) => k === 'explain' && isShort(p); // goes to the dictionary, the rest are conversations
+const questionOf = (k) => t(`quick.${QUESTIONS[k]}.q`);
+const jobKey = (p, k) => [p.block, p.quote, k].join('|');
+
+function pointsOf(p) {
+  if (art.blocks[p.block].kind === 'code') return ['code', 'codeRisks', 'ask'];
+  return ['explain', 'example', 'ask', ...(isShort(p) ? ['google', 'rule'] : !p.quote && started() ? ['redo'] : [])];
+}
+
+// Everything already said about a place, for one point.
+const talk = (p) => art.notes.filter((n) => n.block === p.block && (n.quote || '') === p.quote).flatMap((n) => n.messages.map((m) => ({ ...m, note: n.id })));
+function answersOf(p, k) {
+  if (QUESTIONS[k]) { const m = !isTerm(p, k) && talk(p).findLast((x) => x.q === questionOf(k)); return m ? [m] : []; }
+  if (k !== 'ask') return [];
+  const quick = new Set(pointsOf(p).filter((x) => QUESTIONS[x] && !isTerm(p, x)).map(questionOf));
+  return talk(p).filter((m) => !quick.has(m.q));
+}
+const isReady = (p, k) => (isTerm(p, k) ? !!explained(termKey(p.quote)) : answersOf(p, k).length > 0);
+
+// ---- drawing
+function drawDots() {
+  const focused = [...dots.children].indexOf(document.activeElement);
+  dots.setAttribute('aria-label', at.quote || t('card.paragraph'));
+  dots.replaceChildren(...pointsOf(at).map((k) => {
+    const ready = isReady(at, k), busy = jobs.get(jobKey(at, k));
+    const b = el('button', { type: 'button', className: [k, ready && 'ready', busy && !busy.error && 'busy'].filter(Boolean).join(' '), title: t(HINTS[k] || (ready ? 'card.ready' : 'card.costs')) }, el('i'), t(NAMES[k]));
+    b.setAttribute('aria-pressed', kind === k);
+    b.disabled = k === 'redo' && art.running;
+    b.onclick = () => pick(k);
+    return b;
+  }));
+  dots.children[focused]?.focus();
+}
+
+function draw() {
+  dots.hidden = !at;
+  card.hidden = !at || !kind;
+  for (const x of $('text').querySelectorAll('.term[aria-expanded="true"]')) x.setAttribute('aria-expanded', 'false');
+  marks();
+  if (!at) { card.replaceChildren(); return; }
+  drawDots();
+  if (kind) {
+    card.setAttribute('aria-label', at.quote || t('card.paragraph'));
+    card.replaceChildren(...cardParts());
+    at.word?.setAttribute('aria-expanded', 'true');
+    paintTerms();
+  }
+  arrange();
+}
+
+const quiet = (text, onclick) => el('button', { type: 'button', className: 'quiet', textContent: text, onclick });
+
+function cardParts() {
+  const p = at, k = kind, job = jobs.get(jobKey(p, k));
+  const head = el('div', { className: 'head' });
+  if (trail.length) head.append(quiet('‹ ' + (trail.at(-1).at.quote || t('card.paragraph')), () => { ({ at, kind } = trail.pop()); draw(); }));
+  head.append(el('strong', { className: 'clamp', textContent: p.quote || t('card.paragraph') }), quiet(t('common.close'), () => { const { word } = at; release(); word?.focus(); }));
+  if (k === 'rule') return [head, ruleForm(p.block, p.quote)];
+
+  const body = el('div', { className: 'body' }), row = el('div', { className: 'row' });
+  if (isTerm(p, k)) {
+    const x = explained(termKey(p.quote));
+    if (job) body.append(viewOf(job));
+    else if (x) body.append(termView(x));
+    if (!job || job.error) row.append(quiet(t(x?.shared ? 'term.forArticle' : 'term.again'), () => run(k)));
+    return [head, body, row];
+  }
+  const said = answersOf(p, k);
+  for (const m of said) body.append(...(k === 'ask' ? [question(m.q)] : []), el('div', { className: 'a' }, renderMarkdown(m.a)));
+  if (job) body.append(...(k === 'ask' ? [question(job.q)] : []), viewOf(job));
+  if (job?.error && k !== 'ask') row.append(quiet(t('term.again'), () => run(k)));
+  if (said.length && !job) {
+    row.append(quiet(t('common.delete'), async () => {
+      if (!confirm(t('panel.confirmDelete'))) return;
+      try { art.notes = await api('POST', path + '/forget', { block: p.block, quote: p.quote, questions: said.map((m) => m.q) }); if (k !== 'ask') kind = ''; draw(); } catch (e) { showError(e.message); }
+    }));
+  }
+  if (k !== 'ask') return [head, body, row];
+  const key = jobKey(p, k), writing = !!job && !job.error;
+  const box = el('textarea', { rows: 1, placeholder: t('panel.question'), ariaLabel: t('panel.question'), value: drafts.get(key) || '' });
+  const send = el('button', { type: 'button', className: 'primary', textContent: t('panel.ask'), disabled: writing });
+  const go = () => { const q = box.value.trim(); if (q && !send.disabled) { drafts.delete(key); run('ask', q); } };
+  box.oninput = () => drafts.set(key, box.value);
+  box.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } };
+  send.onclick = go;
+  return [head, body, el('div', { className: 'send' }, box, send), row];
+}
+
+const question = (text) => el('p', { className: 'q', textContent: text });
+
+function termView(x, searching = false) {
+  const links = (x.links || []).filter((l) => webURL(l.url)).map((l) => el('li', {}, el('a', { href: l.url, target: '_blank', rel: 'noreferrer', textContent: l.title }), el('small', { textContent: ' ' + new URL(l.url).hostname })));
+  if (searching && settings.links) links.push(el('li', { className: 'hint waiting', textContent: t('term.searching') }));
+  const here = x.here ? el('p', { className: 'here' }, el('strong', { textContent: t('term.here') + ' ' }), ...renderMarkdown(x.here.replace(/\s*\n\s*/g, ' ')).firstChild.childNodes) : '';
+  return el('div', { className: 'a' }, renderMarkdown(x.text), here, el('ul', { className: 'links' }, ...links));
+}
+
+// viewOf shows an answer that is still being written. It is updated in place.
+function viewOf(job) {
+  job.view ||= el('div');
+  paintJob(job);
+  return job.view;
+}
+function paintJob(job) {
+  if (!job.view) return;
+  const cut = (s) => s.replace(/<[^>]*$/, ''); // the last tag may be incomplete
+  job.view.replaceChildren(job.error ? el('p', { className: 'error', textContent: job.error })
+    : !job.text ? el('p', { className: 'waiting', textContent: t(job.term ? 'term.writing' : 'panel.thinking') })
+      : job.term ? termView({ text: cut(job.text), here: cut(job.here) }, true) : el('div', { className: 'a' }, renderMarkdown(job.text)));
+}
+
+// ---- asking
+async function run(k, asked) {
+  const p = at, key = jobKey(p, k), term = isTerm(p, k);
+  if (jobs.get(key) && !jobs.get(key).error) return;
+  const job = { term, q: asked || (term ? '' : questionOf(k)), text: '', here: '', error: '' };
+  jobs.set(key, job);
+  const shown = () => at && kind && jobKey(at, kind) === key;
+  draw();
+  try {
+    let done = null;
+    const last = art.notes.findLast((n) => n.block === p.block && (n.quote || '') === p.quote);
+    await stream(path + (term ? '/term' : '/ask'), term ? { term: p.quote, block: p.block, parent: p.parent || '' } : { note: last?.id || '', block: p.block, quote: p.quote, question: job.q }, (ev) => {
+      if (ev.error) throw new Error(ev.error);
+      if (ev.text) job.text += ev.text;
+      if (ev.body) Object.assign(job, { text: ev.body, here: ev.here });
+      done = ev.term || ev.note || done;
+      if (shown() && !done) { paintJob(job); arrange(true); }
+    });
+    if (!done) throw new Error(t(term ? 'term.broken' : 'panel.broken'));
+    if (term) {
+      const id = termKey(p.quote);
+      art.terms[id] = done;
+      base[id] = { term: p.quote, as: '', ...base[id], text: done.text, links: done.links };
+    } else {
+      const i = art.notes.findIndex((n) => n.id === done.id);
+      if (i >= 0) art.notes[i] = done; else art.notes.push(done);
+    }
+    jobs.delete(key);
+  } catch (e) {
+    job.error = e.message;
+    if (k === 'ask' && !drafts.get(key)) drafts.set(key, job.q);
+  }
+  paintTerms();
+  if (shown()) draw(); else { marks(); if (at) drawDots(); }
+}
+
+function pick(k) {
+  if (k === 'google') { askGoogle(at.quote, at.word?.closest('#text') ? at.word.textContent.trim() : at.quote); return; }
+  if (k === 'redo') { translate([at.block]); return; }
+  if (held && kind === k) { kind = ''; held = false; draw(); return; }
+  if (kind !== k) card.side = '';
+  kind = k;
+  held = true;
+  const job = jobs.get(jobKey(at, k));
+  if (QUESTIONS[k] && !isReady(at, k) && (!job || job.error)) run(k); else draw();
+  if (k === 'ask') card.querySelector('textarea').focus({ preventScroll: true });
+}
+
+function aim(next, open = '') {
+  at = next;
+  trail = [];
+  kind = open;
+  held = false;
+  card.side = '';
+  draw();
+}
+function release() { clearTimeout(timer); aim(null); }
+
+// openNote opens a saved conversation: the paragraph is marked on the left, and all of them are in the menu.
+function openNote(n) {
+  const p = { block: n.block, quote: n.quote || '' }, q = n.messages.at(-1)?.q;
+  aim(p, pointsOf(p).find((k) => QUESTIONS[k] && !isTerm(p, k) && questionOf(k) === q) || 'ask');
+  held = true;
+}
+
+// ---- the place of the points and the card. They lie inside the text and scroll with it.
+function arrange(growing = false) {
+  const h = at && holder(at.block);
+  if (!h) return;
+  const text = $('text'), box = text.getBoundingClientRect(), css = getComputedStyle(text);
+  const pad = [parseFloat(css.paddingLeft), parseFloat(css.paddingRight)], view = [text.scrollTop, text.scrollTop + text.clientHeight];
+  const X = (v) => v - box.left, Y = (v) => v - box.top + text.scrollTop;
+  const r = h.getBoundingClientRect(), top = Y(r.top), bottom = Y(r.bottom);
+  const spot = at.word?.isConnected && !card.contains(at.word) ? [...at.word.getClientRects()].at(-1) : at.range && !at.range.collapsed ? [...at.range.getClientRects()].at(-1) : null;
+  const line = spot ? [Y(spot.top), Y(spot.bottom)] : [at.y ?? top, Math.min((at.y ?? top) + 24, bottom)];
+  const two = columns(h);
+  if (!growing) {
+    dots.classList.toggle('flat', !two && pad[1] < SIDE);
+    const tall = dots.offsetHeight; // measured after the class
+    if (two || pad[1] >= SIDE) {
+      const y = Math.max(top, Math.min(line[0] - 6, Math.max(top, bottom - tall)));
+      dots.style.top = Math.max(view[0] + 4, Math.min(y, view[1] - tall - 8)) + 'px';
+      dots.style.left = (two ? X(two[0]) + 14 : text.clientWidth - pad[1] + 14) + 'px';
+    } else {
+      dots.style.top = Math.min(spot ? line[1] + 3 : bottom + 3, view[1] - tall - 8) + 'px'; // a table cell or code: right under it
+      dots.style.left = Math.max(pad[0], Math.min(spot ? X(spot.left) : pad[0], text.clientWidth - pad[1] - dots.offsetWidth)) + 'px';
+    }
+  }
+  if (card.hidden) return;
+  const under = two || dots.classList.contains('flat') ? dots.offsetTop + dots.offsetHeight : 0; // the card must not cover the points
+  const below = Math.max(bottom, under) + 6, rooms = { below: view[1] - below - 10, above: top - view[0] - 10, line: view[1] - Math.max(line[1], under) - 16 };
+  if (!card.side) {
+    card.side = rooms.below >= 180 ? 'below' : rooms.above >= 240 ? 'above' : 'line';
+    card.style.maxHeight = Math.max(180, Math.min(560, rooms[card.side])) + 'px'; // a longer answer scrolls inside
+  }
+  Object.assign(card.style, { left: pad[0] + 'px', width: text.clientWidth - pad[0] - pad[1] + 'px' });
+  card.style.top = card.side === 'above' ? 'auto' : (card.side === 'below' ? below : Math.max(line[1], under) + 6) + 'px';
+  card.style.bottom = card.side === 'above' ? text.clientHeight - top + 6 + 'px' : 'auto';
+}
+const SIDE = 150; // room for the points at the right edge of the text
+// The empty space between the original and the translation when they stand side by side.
+function columns(h) {
+  if (!document.body.classList.contains('both')) return null;
+  const [a, b] = ['src', 'dst'].map((c) => h.querySelector(':scope > .' + c)?.getBoundingClientRect()).sort((x, y) => (x?.left ?? 0) - (y?.left ?? 0));
+  return a?.width && b?.width && b.left - a.right >= SIDE ? [a.right, b.left] : null;
+}
+const hasRoom = (h) => !!columns(h) || parseFloat(getComputedStyle($('text')).paddingRight) >= SIDE;
+addEventListener('resize', () => { card.side = ''; arrange(); });
+
+// ---- the pointer. A short pause before anything changes, so that a passing pointer opens nothing.
+let timer = 0, last = null;
+const yIn = (e) => e.clientY - $('text').getBoundingClientRect().top + $('text').scrollTop - 10;
+$('text').addEventListener('mousemove', (e) => {
+  if (e.buttons || held || !art) return;
+  const h = e.target.closest('[data-b]'), word = h && e.target.closest('.term'), over = word || h;
+  if (over === last) { if (at && h && !at.quote && !kind && +h.dataset.b === at.block) follow(e); return; }
+  last = over;
+  clearTimeout(timer);
+  if (!h || !getSelection().isCollapsed || (at && +h.dataset.b === at.block && (!word || at.word === word))) return;
+  const y = yIn(e);
+  timer = setTimeout(() => {
+    if (held || !h.isConnected) return;
+    if (word) aim({ block: +h.dataset.b, quote: word.dataset.term, word }, explained(termKey(word.dataset.term)) ? 'explain' : '');
+    else aim(hasRoom(h) ? { block: +h.dataset.b, quote: '', y } : null);
+  }, word ? 320 : 180);
+});
+// In a long paragraph the points come down to the line being read.
+function follow(e) {
+  const y = yIn(e);
+  if (y > dots.offsetTop - 60 && y < dots.offsetTop + dots.offsetHeight + 40) return;
+  clearTimeout(timer);
+  timer = setTimeout(() => { if (at && !at.quote && !kind) { at.y = y; arrange(); } }, 180);
+}
+$('text').addEventListener('mouseleave', () => {
+  last = null;
+  clearTimeout(timer);
+  if (!held && at && getSelection().isCollapsed) timer = setTimeout(() => { if (!held) release(); }, 400);
+});
+
+const inCard = (x) => card.contains(x) || dots.contains(x);
+let pressedInText = false; // a selection may end outside the text but has to start in it
+document.addEventListener('mousedown', (e) => {
+  pressedInText = $('text').contains(e.target) && !inCard(e.target);
+  if (dots.contains(e.target)) e.preventDefault(); // the selection stays
+  if (card.contains(e.target)) held = true;
+  if (pressedInText && held && e.target.closest('.term') !== at?.word) release();
+});
+document.addEventListener('mouseup', (e) => {
+  if (e.button !== 0 || !pressedInText || !art) return;
+  // The browser clears the old selection after mouseup, so wait.
+  setTimeout(() => {
+    const s = getSelection(), quote = s.toString().trim();
+    if (!quote && e.target.closest?.('a, .term')) return;
+    const from = quote ? s.getRangeAt(0).startContainer : e.target;
+    const h = (from.nodeType === Node.TEXT_NODE ? from.parentElement : from).closest?.('[data-b]');
+    if (!h) { if (at) release(); return; }
+    clearTimeout(timer);
+    const block = +h.dataset.b, note = art.notes.findLast((n) => n.block === block);
+    if (quote) aim({ block, quote: quote.slice(0, 4000), range: s.getRangeAt(0).cloneRange() });
+    else if (note) openNote(note);
+    else aim({ block, quote: '', y: yIn(e) });
+  });
+});
+
+function openTerm(word, byKey) {
+  clearTimeout(timer);
+  const term = word.dataset.term, ready = explained(termKey(term)), inside = card.contains(word);
+  if (!inside && held && at?.word === word) { release(); return; }
+  const next = inside ? { block: at.block, quote: term, parent: at.quote } : { block: +word.closest('[data-b]').dataset.b, quote: term, word };
+  // The settings say who explains terms. A ready explanation opens in any case.
+  if (!ready && settings.explain === 'google') { if (!inside) aim(next); askGoogle(term, word.textContent.trim()); return; }
+  if (inside) { trail.push({ at, kind }); at = next; kind = ''; held = false; } else aim(next);
+  pick('explain');
+  if (byKey) card.focus({ preventScroll: true });
+}
+$('text').addEventListener('click', (e) => {
+  const word = e.target.closest('.term');
+  if (word && getSelection().isCollapsed) openTerm(word, false);
+});
+$('text').addEventListener('keydown', (e) => {
+  if (!e.target.classList.contains('term') || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault();
+  openTerm(e.target, true);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !at || document.querySelector('dialog[open], :popover-open')) return;
+  const { word } = at;
+  release();
+  word?.focus({ preventScroll: true });
+});
+
+// ruleForm remembers how to write the selected term and fixes it in the article.
+function ruleForm(block, quote) {
+  const term = el('input', { spellcheck: false });
+  const as = el('input', { spellcheck: false, placeholder: t('rule.asEmpty'), value: base[termKey(quote)]?.as || '' });
+  const note = el('small', { role: 'status' });
+  const save = el('button', { type: 'button', className: 'primary', textContent: t('rule.save') });
+  const box = el('div', { className: 'rule' }, field(t('rule.original'), '', term), field(t('rule.as'), '', as), save, note);
+  save.onclick = async () => {
+    save.disabled = true;
+    note.className = '';
+    try {
+      const { saved, fixing } = await api('PUT', '/api/terms/' + art.lang, { term: term.value, as: as.value, article: art.id });
+      base[termKey(saved.term)] = saved;
+      shown.length = 0; // redraw the paragraphs with the new rule
+      await load();
+      box.replaceChildren(el('p', { textContent: t('rule.saved', { term: saved.term }) + (fixing ? ' ' + t('rule.fixing', { n: fixing }) : '') }));
+    } catch (e) { note.className = 'error'; note.textContent = e.message; save.disabled = false; }
+  };
+  (async () => {
+    if (plain(art.blocks[block].src).toLowerCase().includes(quote.toLowerCase()) || base[termKey(quote)]) { term.value = quote; return; }
+    // The selected word is already translated, but the original one has to be remembered.
+    note.textContent = t('rule.searching');
+    try {
+      const found = (await api('POST', path + '/original', { block, quote })).term;
+      if (!term.value) term.value = found;
+      note.textContent = found ? '' : t('rule.notFound');
+    } catch (e) { note.className = 'error'; note.textContent = e.message; }
+  })();
+  return box;
+}
+
+// All conversations about the article. A press leads to the place in the text.
+const wording = (block) => { const h = holder(block); return ((h?.querySelector('.dst') || h)?.textContent || '').trim(); };
+function listNotes() {
+  const d = el('dialog', {});
+  const items = [...art.notes].sort((a, b) => a.block - b.block).map((n) => {
+    const go = el('button', { type: 'button', className: 'link clamp', textContent: n.quote || wording(n.block) || t('panel.fragment') });
+    go.onclick = () => { d.close(); holder(n.block)?.scrollIntoView({ block: 'center' }); openNote(n); };
+    return el('div', { className: 'item' }, go, el('small', { textContent: n.messages.map((m) => m.q).join(' · ') }));
+  });
+  d.append(el('h2', { textContent: t('panel.title') }), el('div', { className: 'items' }, ...items), el('div', { className: 'row end' }, el('button', { type: 'button', textContent: t('common.close'), onclick: () => d.close() })));
+  d.onclose = () => d.remove();
+  document.body.append(d);
+  d.showModal();
+}

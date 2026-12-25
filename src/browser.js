@@ -13,6 +13,7 @@ const { plainText, termKey } = require('./text');
 const { t } = require('./i18n');
 
 const APP = 'app://readacross/';
+const TABS = 38; // the row of tabs
 const BAR = 88; // tabs and address
 const GO = 44; // the translation strip below them
 
@@ -126,12 +127,20 @@ class Browser {
   // For an article the language is chosen in the article itself.
   canOffer(url) { return !!this.active && this.active.kind !== 'article' && (this.typed || (this.active.kind === 'web' && isWeb(url))); }
 
+  // An open article has its own top row with everything needed, so above it there are only tabs, and
+  // only when there is more than one page to choose from.
+  get compact() { return this.active?.kind === 'article' && !!this.active.article; }
+
+  barHeight() { return this.compact ? (this.tabs.length > 2 ? TABS : 0) : BAR + (this.offer ? GO : 0); }
+
   layout() {
     const { width, height } = this.win.getContentBounds();
     // Our own pages share one zoom level, so the toolbar grows together with an article.
-    const top = Math.round((BAR + (this.offer ? GO : 0)) * (this.bar.webContents.getZoomFactor() || 1));
+    this.above = this.barHeight();
+    const top = Math.round(this.above * (this.bar.webContents.getZoomFactor() || 1));
     const h = Math.max(0, height - top);
     this.bar.setBounds({ x: 0, y: 0, width, height: top });
+    this.bar.setVisible(top > 0);
     for (const x of this.tabs) {
       x.view?.setBounds({ x: 0, y: top, width, height: h });
       x.view?.setVisible(x === this.active);
@@ -350,9 +359,14 @@ class Browser {
     const tab = this.active, wc = this.wc, h = wc?.navigationHistory;
     const url = !tab ? '' : tab.kind === 'web' ? wc?.getURL() || tab.url || '' : tab.kind === 'article' ? this.store.get(tab.article)?.url || '' : tab.kind === 'file' ? this.library.files.find((f) => f.id === tab.file)?.path || '' : '';
     const offer = this.canOffer(url);
-    if (offer !== !!this.offer) { this.offer = offer; this.layout(); }
+    this.offer = offer;
+    if (this.barHeight() !== this.above) this.layout();
+    if (this.compact) {
+      const mine = this.barOf(), key = tab.id + JSON.stringify(mine);
+      if (key !== this.told) { this.told = key; this.tell(tab, 'bar', mine); }
+    }
     this.bar.webContents.send('state', {
-      offer,
+      offer, compact: this.compact,
       tabs: this.tabs.map((x) => ({ id: x.id, kind: x.kind, title: x.title || (x.kind === 'web' && !x.url ? t('tabs.new') : x.url || ''), icon: x.icon, loading: !!x.view?.webContents.isLoadingMainFrame() })),
       active: this.activeID, kind: tab?.kind, url, target: this.store.settings.target,
       loading: !!wc?.isLoadingMainFrame(), busy: !!(this.busy || tab?.prepare),
@@ -360,6 +374,12 @@ class Browser {
       item: !!(tab && this.itemOf()), bookmarked: !!this.library.bookmarkOf(url), canBookmark: isWeb(url), flash: this.flash,
     });
     this.saveSession();
+  }
+
+  // What the top row of an article shows about it.
+  barOf() {
+    const url = this.store.get(this.active?.article)?.url || '';
+    return { bookmarked: !!this.library.bookmarkOf(url), canBookmark: isWeb(url), flash: this.flash, tabs: this.barHeight() > 0 };
   }
 
   saveSession() {
@@ -461,7 +481,10 @@ class Browser {
 
   zoom(d) { const w = this.wc; w?.setZoomLevel(d ? Math.max(-3, Math.min(5, w.getZoomLevel() + d)) : 0); this.layout(); }
 
-  focusAddress() { this.bar.webContents.focus(); this.bar.webContents.send('focus-address'); }
+  focusAddress() {
+    if (this.compact) { this.wc?.focus(); this.tell(this.active, 'address'); return; }
+    this.bar.webContents.focus(); this.bar.webContents.send('focus-address');
+  }
 
   newTab() { this.add({ kind: 'web', url: '' }); this.focusAddress(); }
 
@@ -490,9 +513,10 @@ class Browser {
     ]);
   }
 
-  // Toolbar commands. This list is everything the toolbar can ask for.
+  // Commands of the toolbar and of the top row of an article. This list is everything they can ask for.
   actions = {
-    open: (text) => this.go(text),
+    open: (text) => this.go(String(text)),
+    home: () => this.showHome(),
     prepare: (text) => this.prepare(text),
     typed: (on) => { this.typed = on === true; this.state(); },
     target: (lang) => { this.store.saveSettings({ target: lang }); this.state(); this.tellAll('target', this.store.settings.target); },

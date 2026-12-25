@@ -8,26 +8,24 @@
 </head>
 <body class="reader">
 <header class="bar">
-  <button type="button" id="way" aria-controls="start" data-t-title="read.way"></button>
-  <div class="views" id="views" role="group">
-    <button type="button" data-view="translation" data-t="view.translation"></button><button type="button" data-view="original" data-t="view.original"></button><button type="button" data-view="both" data-t="view.both"></button>
-  </div>
-  <button type="button" id="beside" data-t="view.beside" data-t-title="view.besideHint" hidden></button>
-  <span class="gap"></span>
-  <div class="views" id="sizes" role="group">
-    <button type="button" id="smaller" data-t-title="view.smaller">A<sup>−</sup></button><button type="button" id="larger" data-t-title="view.larger">A<sup>+</sup></button>
-  </div>
-  <button id="run" hidden></button>
-  <button type="button" id="notes" aria-controls="panel"></button>
+  <button type="button" id="home" data-t-title="tabs.home"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5 8 2.5l5.5 5M4 6.5v7h8v-7M6.8 13.5v-4h2.4v4"/></svg></button>
+  <button type="button" id="title" data-t-title="bar.title"></button>
+  <input id="address" type="text" data-t-placeholder="bar.address" spellcheck="false" autocomplete="off" hidden>
+  <button type="button" id="site" data-t-title="read.source" hidden></button>
+  <div id="views" role="group" hidden><button type="button" class="switch"></button><button type="button" class="switch"></button></div>
+  <button type="button" id="beside" class="switch" data-t="view.beside" data-t-title="view.besideHint" hidden></button>
+  <div id="sizes" role="group"><button type="button" id="smaller" data-t-title="view.smaller">A</button><button type="button" id="larger" data-t-title="view.larger">A</button></div>
+  <button type="button" id="translation" popovertarget="translationMenu" data-t="view.translation" hidden></button>
+  <button type="button" id="more" popovertarget="moreMenu" data-t-title="bar.more">⋯</button>
 </header>
+<div id="translationMenu" class="menu" popover role="menu"></div>
+<div id="moreMenu" class="menu" popover role="menu"></div>
 <form id="start" class="start" hidden>
   <div id="ready" class="row" hidden></div>
   <label><span data-t="home.target"></span> <select id="target"></select></label>
   <button class="primary" data-t="start.button"></button>
-  <button type="button" id="again" data-t="read.again" hidden></button>
   <small id="info"></small>
   <small id="spent"></small>
-  <button type="button" class="link" id="site" data-t="read.source"></button>
 </form>
 <p id="error" class="error" role="alert" hidden></p>
 <div class="cols">
@@ -38,11 +36,13 @@
   <progress id="done"></progress>
   <span id="status" role="status"></span>
   <span id="tokens"></span>
+  <button type="button" id="run" hidden></button>
 </footer>
 <script src="locale.js"></script>
 <script src="common.js"></script>
 <script src="extract.js"></script>
 <script src="pairs.js"></script>
+<script src="card.js"></script>
 <script src="read.js"></script>
 </body>
 </html>
