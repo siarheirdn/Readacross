@@ -137,5 +137,4 @@ The program used to be called Conclusion AI. On the first start its data is copi
 - By default you pay by subscription, and API keys found in the environment are not passed on, so that you do not get a bill by accident. To pay by key, choose "By API key" in the settings and set `ANTHROPIC_API_KEY` or `CODEX_API_KEY`.
 
 ## Who made it
-
-Siarhei: the idea, the decisions, daily use and testing. The code is written with [Claude](https://claude.com/claude-code), and the commits say so. This is a personal project, not affiliated with Anthropic, OpenAI or Google.
+This is a personal project, not affiliated with Anthropic, OpenAI or Google.
