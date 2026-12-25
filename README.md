@@ -41,7 +41,7 @@ On plain sentences the two are close. The difference is in the terms, and in a d
    | Install on macOS, Linux | `curl -fsSL https://claude.ai/install.sh \| bash` | `curl -fsSL https://chatgpt.com/codex/install.sh \| sh` |
    | Sign in, in a new window | `claude auth login` | `codex login` |
    | Guide | [Claude Code](https://code.claude.com/docs/en/setup) | [Codex](https://developers.openai.com/codex/cli) |
-3. **Paste the address of an article**, press "To translation", then "Translate the article".
+3. **Paste the address of an article**, choose the language and press "Translate".
 
 The builds are not signed, so the system warns you on the first start. Windows: "More info", then "Run anyway". macOS: `xattr -dr com.apple.quarantine /Applications/Readacross.app`.
 
@@ -59,7 +59,7 @@ The builds are not signed, so the system warns you on the first start. Windows: 
 <details>
 <summary><b>All features</b></summary>
 
-- **Pages behind a sign-in.** Open the page with Enter, sign in and press "To translation". If part of the page is selected (200 characters or more), only that part is taken.
+- **Pages behind a sign-in.** Open the page with Enter, sign in and press "Translate". If part of the page is selected (200 characters or more), only that part is taken.
 - **Tabs.** Every page and article opens in its own tab. The first one, the home page, is pinned. Tabs come back on the next start.
 - **Home page.** Articles, bookmarks, saved files, history and groups. One item can be in several groups: use the button or drag it.
 - **Translation.** The first menu above an article changes the language, starts the translation again and opens the original page. Translations into different languages are kept side by side, and switching between them costs nothing. "Translate again" asks first, because it uses your subscription limit.
@@ -113,8 +113,8 @@ Node.js 22.12 or newer is needed.
 
 Every push to `main` is tested and built for Windows, macOS and Linux. To make a release, set the version in `package.json`, commit, then push a tag with the same number:
 
-    git tag v0.19.2
-    git push origin v0.19.2
+    git tag v0.19.3
+    git push origin v0.19.3
 
 GitHub builds the program and prepares a draft release with the files. Check it and press "Publish release".
 

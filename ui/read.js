@@ -85,9 +85,11 @@ const source = () => (from ??= detectLang(art.blocks.filter((b) => b.kind !== 'c
 
 const started = () => !!art.guide || art.running || art.blocks.some((b) => b.dst && b.dst !== b.src);
 
+const countWords = () => art.blocks.filter((b) => b.kind !== 'code').reduce((n, b) => n + (plain(b.src).match(/[\p{L}\p{N}]+/gu)?.length || 0), 0);
+
 // showInfo tells what will translate and how much, before the button is pressed.
 async function showInfo() {
-  const words = art.blocks.filter((b) => b.kind !== 'code').reduce((n, b) => n + (plain(b.src).match(/[\p{L}\p{N}]+/gu)?.length || 0), 0);
+  const words = countWords();
   const p = settings.provider;
   const say = (model) => { $('info').textContent = t('start.info', { words: words.toLocaleString(LOCALE.lang), tool: TOOL_NAMES[p], model }); };
   say(settings[p].translate || '…');
@@ -198,6 +200,7 @@ async function load() {
     const side = await api('GET', '/api/side'); // after a reload Google's answer is still there
     if (side.article === id) { google = { term: side.term, quote: side.term }; tab = 'google'; }
     panel(); showPanel((art.notes.length > 0 || !!google) && !narrow.matches && !wasFolded());
+    startAtOnce();
   }
   if (art.running) setTimeout(() => load().catch((e) => showError(e.message)), 1000);
 }
@@ -660,6 +663,16 @@ $('start').onsubmit = (e) => {
   if (canContinue()) { choosing = false; translate([]); } else translateAll();
 };
 $('again').onclick = () => translateAll();
+
+// "Translate" was pressed on a page, so the translation starts right after the article opens.
+// It waits for a second press if the text is very long or already in this language.
+const TOO_LONG = 12_000; // words
+function startAtOnce() {
+  const asked = new URLSearchParams(location.search).has('start');
+  if (!asked) return;
+  history.replaceState(null, '', 'read.html?id=' + encodeURIComponent(id)); // a reload must not start it again
+  if (!started() && countWords() <= TOO_LONG && source() !== $('target').value) translateAll();
+}
 async function translateAll(lang = $('target').value) {
   showError('');
   if (translated(lang)) {
