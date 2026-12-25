@@ -263,7 +263,7 @@ function arrangeGoogle({ top, bottom, line, under, pad }) {
 }
 addEventListener('resize', () => { card.side = ''; arrange(); });
 
-// What the points are about is seen in the text: a filled word (and the same word in the original),
+// What the points are about is seen in the text: a filled word (and the same word in the other language),
 // a selected passage, or the whole paragraph.
 const titleOf = (p) => { const w = wordOf(p); return !p.quote ? t('card.paragraph') : termKey(w) === termKey(p.quote) ? w : `${w} (${p.quote})`; };
 const wordOf = (p) => (p.word?.isConnected ? p.word.textContent.trim() : p.quote);
@@ -273,13 +273,15 @@ function showAim() {
   if (!at) return;
   if (at.quote || kind) unlink(); // the pair of the sentence would only confuse here
   if (!at.quote) { holder(at.block)?.classList.add('aimed'); return; }
-  const ranges = at.range ? [at.range] : [];
-  if (at.word && !card.contains(at.word)) at.word.classList.add('aimed');
-  const src = at.word && holder(at.block)?.querySelector(':scope > .src:not(.only)');
-  if (src) ranges.push(...wordRanges(src, at.quote));
-  if (!ranges.length) return;
-  const mark = new Highlight(...ranges);
-  mark.priority = 1; // over the colour of terms
+  if (at.word && !card.contains(at.word)) {
+    // The same term in the other language is marked too.
+    const half = at.word.closest('.src, .dst'), key = termKey(at.quote);
+    for (const x of holder(at.block)?.querySelectorAll('.term') || []) if (half !== x.closest('.src, .dst') && termKey(x.dataset.term) === key) x.classList.add('aimed');
+    at.word.classList.add('aimed');
+  }
+  if (!at.range) return;
+  const mark = new Highlight(at.range);
+  mark.priority = 1;
   CSS.highlights.set('aim', mark);
 }
 

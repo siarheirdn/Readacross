@@ -20,8 +20,9 @@ function fill() {
     h.classList.toggle('waiting', !b.dst && !b.skip && art.running);
     const kids = [];
     // The original comes first: side by side it is on the left.
-    if (!b.dst || b.dst !== b.src) kids.push(el('span', { className: b.dst ? 'src' : 'src only' }, renderInline(b.src, b.links)));
-    if (b.dst) kids.push(el('span', { className: 'dst' }, markRules(renderInline(b.dst, b.links))));
+    const dst = b.dst && el('span', { className: 'dst' }, markRules(renderInline(b.dst, b.links)));
+    if (!b.dst || b.dst !== b.src) kids.push(el('span', { className: b.dst ? 'src' : 'src only' }, markSource(renderInline(b.src, b.links), dst)));
+    if (dst) kids.push(dst);
     if (b.error) kids.push(el('small', { className: 'error', textContent: t('read.skipped') }));
     h.replaceChildren(...kids);
   });
@@ -46,26 +47,35 @@ function skipNotes() {
   });
 }
 
+// markWord turns a word in the text into a term: its first occurrence or all of them.
+function markWord(root, word, key, all = false) {
+  // "zero trust" is also "zero-trust", and the plural is the same word.
+  const parts = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[\s-]+/g, '[\\s-]+').replace(/(?<=[b-df-hj-np-tv-z])y$/i, '(?:y|ie)');
+  const find = new RegExp(`(?<![\\p{L}\\p{N}])${parts}(?:s|es)?(?![\\p{L}\\p{N}])`, 'iu');
+  for (let n of textNodes(root)) {
+    for (let found; !n.parentElement?.closest('a, .term') && (found = n.data.match(find));) {
+      const hit = n.splitText(found.index);
+      n = hit.splitText(found[0].length);
+      const m = markTerm(key);
+      hit.replaceWith(m);
+      m.append(hit);
+      if (!all) return;
+    }
+  }
+}
+
 // markRules marks dictionary terms that the model missed.
 function markRules(root) {
   const have = new Set([...root.querySelectorAll('.term')].map((x) => termKey(x.dataset.term)));
-  for (const [key, x] of Object.entries(base)) {
-    if (!x.rule || have.has(key)) continue;
-    const word = (x.as || x.term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const find = new RegExp(`(?<![\\p{L}\\p{N}])${word}(?:s|es)?(?![\\p{L}\\p{N}])`, 'iu'); // plural included
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-      const n = walker.currentNode;
-      const found = n.data.match(find);
-      if (!found || n.parentElement?.closest('a, .term')) continue;
-      const hit = n.splitText(found.index);
-      hit.splitText(found[0].length);
-      const m = markTerm(x.term);
-      hit.replaceWith(m);
-      m.append(hit);
-      break;
-    }
-  }
+  for (const [key, x] of Object.entries(base)) if (x.rule && !have.has(key)) markWord(root, x.as || x.term, x.term);
+  return root;
+}
+
+// markSource marks in the original the same terms that are marked in the translation. Longer ones
+// go first, so that "tenant" does not take a part of "tenant isolation".
+function markSource(root, dst) {
+  const terms = new Set([...(dst?.querySelectorAll('.term') || [])].map((x) => x.dataset.term));
+  for (const x of [...terms].sort((a, b) => b.length - a.length)) markWord(root, x, x, true);
   return root;
 }
 
@@ -221,7 +231,6 @@ function paintTerms() {
     x.classList.toggle('told', !!next && letters(next[1]).includes(letters(orig).replace(/s$/, '')));
   }
   for (const t of document.querySelectorAll('.term')) t.classList.toggle('known', !!explained(termKey(t.dataset.term)));
-  linkTerms();
 }
 
 // stream reads the server's answer line by line, every line is a separate event.
@@ -383,7 +392,6 @@ function setView(view) {
   card.side = '';
   arrange();
   unlink();
-  linkTerms();
 }
 
 // The originals of terms in brackets make sense only in the translation: side by side they are in view.
@@ -489,24 +497,6 @@ function showTip(e) {
 for (const name of ['mouseover', 'focusin']) $('text').addEventListener(name, showTip);
 for (const name of ['mouseleave', 'focusout', 'scroll']) $('text').addEventListener(name, () => { tip.hidden = true; });
 
-function wordRanges(src, term, text = src.textContent) {
-  const word = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return [...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${word}(?:s|es)?(?![\\p{L}\\p{N}])`, 'giu'))].map((m) => rangeOf(src, m.index, m.index + m[0].length));
-}
-
-// linkTerms colours in the original the same terms that are marked in the translation.
-function linkTerms() {
-  CSS.highlights.delete('word');
-  if (!document.body.classList.contains('both')) return;
-  const all = new Highlight();
-  for (const src of $('text').querySelectorAll('.src:not(.only)')) {
-    const text = src.textContent;
-    for (const term of new Set([...src.nextElementSibling.querySelectorAll('.term')].map((x) => x.dataset.term))) {
-      for (const r of wordRanges(src, term, text)) all.add(r);
-    }
-  }
-  CSS.highlights.set('word', all);
-}
 // Two languages, two switches: one shows one text, both show them side by side. One always stays on.
 function switchView(i) {
   const on = [...$('views').children].map((b) => b.getAttribute('aria-pressed') === 'true');

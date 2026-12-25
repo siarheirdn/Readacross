@@ -100,7 +100,6 @@ pre { background: var(--side); border-radius: 6px; padding: 14px; overflow-x: au
 #text .term.aimed::after { color: inherit; }
 ::highlight(aim) { background-color: var(--term); color: var(--bg); }
 ::highlight(pair) { background-color: var(--pair); }
-::highlight(word) { color: var(--term); }
 .skipnote { margin-top: 2em !important; padding-top: 10px; border-top: 1px solid var(--line); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
 #tip { position: fixed; z-index: 5; max-width: 60vw; padding: 3px 9px; border-radius: 6px; background: var(--ink); color: var(--bg); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; pointer-events: none; }
 #ribbon { position: fixed; display: none; overflow: hidden; pointer-events: none; }

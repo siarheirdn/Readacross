@@ -5,7 +5,7 @@
 1. **It understands before it translates.** It reads the whole article first, works out what it is about and how to write each term, then translates and checks the result against the original.
 2. **You do not get stuck.** Click a term and get an explanation. Select a passage and have it said in simpler words, or ask your own question. No copying into a chat or a search, no losing your place.
 
-![The original on the left, the translation on the right, an explanation of a term beside them](docs/side-by-side.webp)
+![The original on the left, the translation on the right, the chosen term marked in both, its explanation in a card below](docs/side-by-side.webp)
 
 It is a wrapper around Claude Code and Codex, and that is the point: it runs on the Claude or ChatGPT subscription you already have, with no API key and no extra bill.
 
@@ -48,7 +48,7 @@ The builds are not signed, so the system warns you on the first start. Windows: 
 <details>
 <summary><b>More pictures</b></summary>
 
-![A paragraph, a question about it and the answer in simple words](docs/ask.webp)
+![A paragraph and a card below it that explains it in simple words](docs/ask.webp)
 
 ![The home page with a list of articles](docs/home.webp)
 
@@ -65,10 +65,10 @@ The builds are not signed, so the system warns you on the first start. Windows: 
 - **The row above an article.** The title opens the address field, the site name opens the original page. Two switches with the languages show the original, the translation, or both side by side. Next to them are the originals of terms, the text size, and the "Translation" menu: another language, or translate again. Translations into different languages are kept, and switching between them costs nothing. "Translate again" asks first, because it uses your subscription limit. The last menu has bookmarks, groups, saving, printing, all explanations and the settings.
 - **Side by side.** The original is on the left, the translation on the right. Point at a sentence and its pair lights up.
 - **Points beside the text.** Point at a paragraph or a term, or select a passage, and points appear next to it. The word or the paragraph they are about is highlighted. They can explain, give an example or take your own question. A filled point already has an answer and opens at once, an empty one sends a request to the model. The answer opens in a card under the paragraph, as wide as the text, and explanations you already have open by themselves when you point at the term.
-- **Terms** are coloured and underlined: dots mean there is no explanation yet, a solid line means there is one. The original stands in brackets beside a translated term, which helps to learn the terms; "Terms" turns this on and off. Click a term without an explanation and Google's AI search answers in the same card: this does not use your subscription, and Google receives the term and the article title. The settings can switch this click to the model from your subscription.
+- **Terms** are coloured and underlined, in the translation and in the original: dots mean there is no explanation yet, a solid line means there is one. The original stands in brackets beside a translated term, which helps to learn the terms; "Terms" turns this on and off. Click a term without an explanation and Google's AI search answers in the same card: this does not use your subscription, and Google receives the term and the article title. The settings can switch this click to the model from your subscription.
 - **Dictionary.** "Remember" at a term or a selected word sets how to write it in translations. The dictionary is shared by all articles but separate for each target language.
 - **What is not the article,** such as menus and comments, stays in the original with a "Translate" button.
-- **Questions.** Select words or a passage to see the original and ask about it. Answers are kept with the article.
+- **Questions.** Select words or a passage to ask about it. Answers are kept with the article, and paragraphs that have them are marked with a line.
 - **Saving.** An article is saved as one HTML file with images and explanations, or as PDF. A web page is saved as MHTML or PDF.
 - **Tokens.** The menu shows how many tokens each translation took, the home page shows the total for today, for 7 days and overall.
 
@@ -113,8 +113,8 @@ Node.js 22.12 or newer is needed.
 
 Every push to `main` is tested and built for Windows, macOS and Linux. To make a release, set the version in `package.json`, commit, then push a tag with the same number:
 
-    git tag v0.19.3
-    git push origin v0.19.3
+    git tag v0.21.2
+    git push origin v0.21.2
 
 GitHub builds the program and prepares a draft release with the files. Check it and press "Publish release".
 
@@ -137,4 +137,5 @@ The program used to be called Conclusion AI. On the first start its data is copi
 - By default you pay by subscription, and API keys found in the environment are not passed on, so that you do not get a bill by accident. To pay by key, choose "By API key" in the settings and set `ANTHROPIC_API_KEY` or `CODEX_API_KEY`.
 
 ## Who made it
-This is a personal project, not affiliated with Anthropic, OpenAI or Google.
+
+A personal project, developed with the help of Claude. Not affiliated with Anthropic, OpenAI or Google.
