@@ -48,7 +48,7 @@ function tidySettings(raw, first = { ui: 'en', target: 'en' }) {
   // Version 4.4 kept them per language: take those of the chosen language.
   s.rules = {};
   const own = raw?.rules?.[raw.target] || raw?.rules;
-  for (const k of ['terms', 'text', 'edit']) if (typeof own?.[k] === 'string' && own[k].trim()) s.rules[k] = own[k].replace(/\r\n/g, '\n').trim().slice(0, 8000);
+  for (const k of ['terms', 'text', 'edit', 'short']) if (typeof own?.[k] === 'string' && own[k].trim()) s.rules[k] = own[k].replace(/\r\n/g, '\n').trim().slice(0, 8000);
   // Before version 4 no term was translated by default.
   if (raw && !(raw.v >= 4)) s.terms = DEFAULTS.terms;
   return { ...s, v: 4 };
@@ -70,7 +70,7 @@ class Store {
         if (a.id + '.json' !== f || !Array.isArray(a.blocks)) throw new Error('unexpected content');
         // Before 4.6 some paragraphs could arrive in the wrong language. Treat them as untranslated.
         for (const b of a.blocks) if (b.dst && b.dst !== b.src && wrongLang(b.dst, a.lang || 'ru')) delete b.dst;
-        this.articles.set(a.id, { ...a, running: false, notes: a.notes || [], terms: a.terms || {}, lang: a.lang || 'ru' });
+        this.articles.set(a.id, { ...a, running: false, job: undefined, notes: a.notes || [], terms: a.terms || {}, lang: a.lang || 'ru' });
       } catch (e) { console.error(`skipping file ${f}: ${e.message}`); }
     }
     const saved = readJSON(this.settingsFile);
@@ -136,14 +136,16 @@ class Store {
     if (lang === a.lang) return;
     a.other ||= {};
     const parts = Object.fromEntries(a.blocks.flatMap((b, i) => (b.dst && b.dst !== b.src ? [[i, b.dst]] : [])));
-    if (Object.keys(parts).length) a.other[a.lang] = { parts, guide: a.guide, terms: a.terms, tokens: a.tokens, skip: a.blocks.flatMap((b, i) => (b.skip ? [i] : [])) };
+    const shorts = Object.fromEntries(a.blocks.flatMap((b, i) => (b.short !== undefined ? [[i, b.short]] : [])));
+    if (Object.keys(parts).length || Object.keys(shorts).length || a.summary) a.other[a.lang] = { parts, shorts, summary: a.summary, brief: a.brief, guide: a.guide, terms: a.terms, tokens: a.tokens, skip: a.blocks.flatMap((b, i) => (b.skip ? [i] : [])) };
     const x = a.other[lang] || { parts: {}, guide: '', terms: {}, skip: [] };
     delete a.other[lang];
-    Object.assign(a, { lang, guide: x.guide, terms: x.terms, tokens: x.tokens, error: '' });
+    Object.assign(a, { lang, guide: x.guide, terms: x.terms, tokens: x.tokens, summary: x.summary, brief: x.brief, error: '' });
     a.blocks.forEach((b, i) => {
       if (b.kind === 'code' || (b.dst && b.dst === b.src)) return;
-      for (const k of ['dst', 'skip', 'error']) delete b[k];
+      for (const k of ['dst', 'skip', 'error', 'short']) delete b[k];
       if (x.parts[i]) b.dst = x.parts[i];
+      if (x.shorts?.[i] !== undefined) b.short = x.shorts[i];
       if (x.skip.includes(i)) b.skip = true;
     });
     this.save(a);
@@ -168,6 +170,7 @@ class Store {
       const spent = (x) => (x?.read ? x.read + x.wrote : 0);
       const langs = started ? [{ lang: a.lang, tokens: spent(a.tokens), n: percent(text.filter((b) => b.dst).length, text.length), running: a.running, title: head?.dst ? plainText(head.dst) : '' }] : [];
       for (const [lang, x] of Object.entries(a.other || {})) {
+        if (!Object.keys(x.parts).length) continue; // only a summary or a condensed text
         const all = a.blocks.flatMap((b, i) => (b.kind !== 'code' && b.dst !== b.src && !x.skip.includes(i) ? [i] : []));
         langs.push({ lang, tokens: spent(x.tokens), n: percent(all.filter((i) => x.parts[i]).length, all.length), running: false, title: head && x.parts[0] ? plainText(x.parts[0]) : '' });
       }

@@ -17,28 +17,82 @@ class Translator {
     if (this.runs.has(a.id)) throw new Error(t('error.running'));
     for (const i of ids) delete a.blocks[i].skip; // asked for explicitly: translate
     const asked = ids.length > 0;
-    if (!asked) ids = T.pending(a.blocks);
+    if (asked) for (const i of ids) delete a.blocks[i].short; // it was made from the previous wording
+    else { ids = T.pending(a.blocks); a.brief = false; }
     a.error = '';
     if (!ids.length) return;
     for (const i of ids) delete a.blocks[i].error;
+    this.begin(a, (ctl) => this.translate(a, ids, ctl, asked));
+  }
+
+  // startShort condenses the article, or what is left of it.
+  startShort(a) {
+    if (this.runs.has(a.id)) throw new Error(t('error.running'));
+    a.error = '';
+    a.brief = true;
+    const ids = T.shortable(a.blocks).filter((i) => a.blocks[i].short === undefined);
+    if (!ids.length) { this.store.save(a); return; }
+    a.job = 'short';
+    this.begin(a, (ctl) => this.shorten(a, ids, ctl));
+  }
+
+  begin(a, work) {
     a.running = true;
     const ctl = new AbortController();
     this.runs.set(a.id, ctl);
-    this.translate(a, ids, ctl, asked)
+    work(ctl)
       .catch((e) => { if (!ctl.signal.aborted) a.error = e.message; })
       .finally(() => {
         this.runs.delete(a.id);
         a.running = false;
+        delete a.job;
         this.store.save(a);
       });
+  }
+
+  // counter adds what a request has used to the total of the article.
+  counter(a) {
+    const tokens = (a.tokens ||= { read: 0, cached: 0, wrote: 0 });
+    return (u) => { for (const k of ['read', 'cached', 'wrote']) tokens[k] += u[k]; if (u.rough) tokens.rough = true; };
+  }
+
+  async shorten(a, ids, { signal }) {
+    const onUsage = this.counter(a), keep = T.cellsOf(a.skeleton).add(0); // the title stays too
+    let system = T.withRules(prompts.short(a.lang, this.store.settings), this.store.dict(a.lang), T.articleText(a));
+    if (a.guide) system = T.withGuide(system, a);
+    // The answer is much shorter than the text, so the parts are larger than in a translation.
+    for (const part of T.splitChunks(a.blocks, ids, 24_000, 120)) {
+      const left = new Set(part);
+      const take = (parts) => {
+        let fresh = false;
+        for (const [i, text] of parts) {
+          const drop = /^[-\u2013\u2014]$/.test(text);
+          if (!left.has(i) || (drop ? keep.has(i) : T.wrongLang(text, a.lang))) continue;
+          left.delete(i);
+          a.blocks[i].short = drop ? '' : text.replace(/^\(heading\)\s*/, '');
+          fresh = true;
+        }
+        if (fresh) this.store.save(a);
+      };
+      for (let attempt = 0; attempt < 2 && left.size && !signal.aborted; attempt++) {
+        let acc = '';
+        const ans = await this.agent.run({
+          kind: 'translate', system, signal, onUsage, prompt: T.shortPrompt(a, [...left], keep),
+          onText: (t) => { acc += t; if (t.includes('@')) take(T.parseMarked(acc, false)); },
+        });
+        take(T.parseMarked(ans.text, true));
+      }
+      if (signal.aborted) return;
+      // What the model did not answer stays whole: extra text is better than lost text.
+      for (const i of left) if (a.blocks[i].dst) a.blocks[i].short = a.blocks[i].dst;
+    }
   }
 
   async translate(a, ids, ctl, asked) {
     const { signal } = ctl;
     const text = T.articleText(a);
-    a.tokens ||= { read: 0, cached: 0, wrote: 0 };
+    ctl.onUsage = this.counter(a);
     const { tokens } = a;
-    ctl.onUsage = (u) => { for (const k of ['read', 'cached', 'wrote']) tokens[k] += u[k]; if (u.rough) tokens.rough = true; };
     const rules = (system) => T.withRules(system, this.store.dict(a.lang), text);
     if (!a.guide) {
       // Parts are translated by separate requests, so agree on the terms in advance.

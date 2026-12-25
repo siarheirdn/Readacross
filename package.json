@@ -1,7 +1,7 @@
 {
   "name": "readacross",
   "productName": "Readacross",
-  "version": "0.21.3",
+  "version": "0.22.0",
   "description": "A mini-browser that translates articles and explains terms through a Claude Code or Codex subscription",
   "author": "Siarhei",
   "private": true,

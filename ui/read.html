@@ -15,15 +15,19 @@
   <div id="views" role="group" hidden><button type="button" class="switch"></button><button type="button" class="switch"></button></div>
   <button type="button" id="beside" class="switch" data-t="view.beside" data-t-title="view.besideHint" hidden></button>
   <div id="sizes" role="group"><button type="button" id="smaller" data-t-title="view.smaller">A</button><button type="button" id="larger" data-t-title="view.larger">A</button></div>
+  <button type="button" id="brief" class="switch" data-t="brief.on" data-t-title="brief.onHint" hidden></button>
+  <button type="button" id="shorter" popovertarget="shorterMenu" data-t="brief.menu" hidden></button>
   <button type="button" id="translation" popovertarget="translationMenu" data-t="view.translation" hidden></button>
   <button type="button" id="more" popovertarget="moreMenu" data-t-title="bar.more">⋯</button>
 </header>
 <div id="translationMenu" class="menu" popover role="menu"></div>
+<div id="shorterMenu" class="menu" popover role="menu"></div>
 <div id="moreMenu" class="menu" popover role="menu"></div>
 <form id="start" class="start" hidden>
   <div id="ready" class="row" hidden></div>
   <label><span data-t="home.target"></span> <select id="target"></select></label>
   <button class="primary" data-t="start.button"></button>
+  <span id="instead" class="row"><button type="button" id="askSummary" data-t="brief.about" data-t-title="brief.aboutHint"></button><button type="button" id="askShort" data-t="brief.short" data-t-title="brief.shortHint"></button></span>
   <small id="info"></small>
   <small id="spent"></small>
 </form>
@@ -42,6 +46,7 @@
 <script src="extract.js"></script>
 <script src="pairs.js"></script>
 <script src="card.js"></script>
+<script src="brief.js"></script>
 <script src="read.js"></script>
 </body>
 </html>

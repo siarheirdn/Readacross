@@ -10,17 +10,19 @@ const holder = (i) => $('text').querySelector(`[data-b="${i}"]`);
 
 function fill() {
   art.blocks.forEach((b, i) => {
-    const key = (b.dst || '') + '|' + (b.error || '') + '|' + (b.skip || '') + '|' + art.running;
+    const key = isBrief() + '|' + b.short + '|' + (b.dst || '') + '|' + (b.error || '') + '|' + (b.skip || '') + '|' + art.running;
     if (shown[i] === key) return;
     shown[i] = key;
     const h = holder(i);
     if (!h) return;
     if (b.kind === 'code') { h.textContent = b.src; return; }
-    h.classList.toggle('waiting', !b.dst && !b.skip && art.running);
+    const text = isDropped(b) ? b.dst : textOf(b); // a dropped one is hidden, but the original can still be read whole
+    h.classList.toggle('dropped', isDropped(b));
+    h.classList.toggle('waiting', art.running && !b.skip && (art.job === 'short' ? shortable(b) && b.short === undefined : !b.dst));
     const kids = [];
     // The original comes first: side by side it is on the left.
-    const dst = b.dst && el('span', { className: 'dst' }, markRules(renderInline(b.dst, b.links)));
-    if (!b.dst || b.dst !== b.src) kids.push(el('span', { className: b.dst ? 'src' : 'src only' }, markSource(renderInline(b.src, b.links), dst)));
+    const dst = !text ? null : el('span', { className: 'dst' }, markRules(renderInline(text, b.links)));
+    if (!text || text !== b.src) kids.push(el('span', { className: text ? 'src' : 'src only' }, markSource(renderInline(b.src, b.links), dst)));
     if (dst) kids.push(dst);
     if (b.error) kids.push(el('small', { className: 'error', textContent: t('read.skipped') }));
     h.replaceChildren(...kids);
@@ -91,7 +93,7 @@ function marks() {
 let from = null;
 const source = () => (from ??= detectLang(art.blocks.filter((b) => b.kind !== 'code').map((b) => plain(b.src)).join(' ').slice(0, 6000)));
 
-const started = () => !!art.guide || art.running || art.blocks.some((b) => b.dst && b.dst !== b.src);
+const started = () => !!art.guide || art.running || hasShort() || art.blocks.some((b) => b.dst && b.dst !== b.src);
 
 const countWords = () => art.blocks.filter((b) => b.kind !== 'code').reduce((n, b) => n + (plain(b.src).match(/[\p{L}\p{N}]+/gu)?.length || 0), 0);
 
@@ -112,13 +114,13 @@ function startLabel(fresh = !started()) {
   $('start').querySelector('.primary').textContent = rest ? t('start.rest', { n: untranslated() }) : t(!fresh && translated($('target').value) ? 'read.again' : 'start.button');
 }
 
-const translated = (lang) => (lang === art.lang ? started() : !!art.other?.[lang]);
+const translated = (lang) => (lang === art.lang ? started() : Object.keys(art.other?.[lang]?.parts || {}).length > 0);
 const spentOn = (x) => (x?.read ? x.read + x.wrote : 0);
 const number = (n) => Math.round(n).toLocaleString(LOCALE.lang);
 
 // All finished translations and the tokens spent on each. They open at once, without the model.
 function showReady() {
-  const all = [...(started() ? [art.lang] : []), ...Object.keys(art.other || {})];
+  const all = [...(started() ? [art.lang] : []), ...Object.keys(art.other || {}).filter(translated)];
   $('ready').hidden = !all.length || art.running;
   $('ready').replaceChildren(el('span', { className: 'hint', textContent: t('read.ready') }), ...all.map((lang) => {
     const here = lang === art.lang, n = spentOn(here ? art.tokens : art.other[lang].tokens);
@@ -149,7 +151,7 @@ function progress(done, all, fresh) {
   ran ||= art.running;
   $('progress').hidden = fresh || (!art.running && done === all && !ran);
   const bar = $('done');
-  if (art.running && !art.guide) bar.removeAttribute('value'); else { bar.max = all; bar.value = done; }
+  if (art.running && !art.guide && art.job !== 'short') bar.removeAttribute('value'); else { bar.max = all; bar.value = done; }
   const x = art.tokens, n = (v) => Math.round(v).toLocaleString(LOCALE.lang);
   $('tokens').textContent = x?.read ? t(x.rough ? 'tokens.atLeast' : 'tokens.total', { n: n(x.read + x.wrote) }) : '';
   $('tokens').title = x?.read ? [t('tokens.read', { n: n(x.read), cached: n(x.cached) }), t('tokens.wrote', { n: n(x.wrote) }), x.study && t('tokens.study', { n: n(x.study) })].filter(Boolean).join('\n') : '';
@@ -157,16 +159,19 @@ function progress(done, all, fresh) {
 }
 
 function status() {
-  const text = art.blocks.filter((b) => b.kind !== 'code' && !b.skip);
-  const done = text.filter((b) => b.dst).length;
+  const brief = art.running ? art.job === 'short' : isBrief();
+  const text = art.blocks.filter((b) => (brief ? shortable(b) : b.kind !== 'code' && !b.skip));
+  const done = text.filter((b) => (brief ? b.short !== undefined : b.dst)).length;
   const p = { done, all: text.length };
   const fresh = !art.running && !started(); // the article is open but translation has not been started
-  $('status').textContent = art.running && !art.guide ? t('status.reading') : art.running ? t(done < text.length ? 'status.translating' : 'status.fixing', p) : !fresh && done < text.length ? t('status.partial', p) : fresh ? '' : t('status.complete', p);
+  $('status').textContent = brief ? (art.running ? t('status.shortening', p) : done < text.length ? '' : t('status.short', savedWords())) : art.running && !art.guide ? t('status.reading') : art.running ? t(done < text.length ? 'status.translating' : 'status.fixing', p) : !fresh && done < text.length ? t('status.partial', p) : fresh ? '' : t('status.complete', p);
   progress(done, text.length, fresh);
   document.body.classList.toggle('fresh', fresh);
   $('views').hidden = $('translation').hidden = fresh;
   $('translation').disabled = art.running;
   besideButton();
+  briefButtons(fresh);
+  drawSummary();
   $('start').hidden = art.running || !(fresh || choosing);
   $('start').classList.toggle('drop', !fresh); // for a translated article this is a menu under the button
   startLabel(fresh);
@@ -175,7 +180,7 @@ function status() {
   $('views').children[0].textContent = from ? ownName(from) : t('view.original');
   $('views').children[1].textContent = ownName(art.lang);
   $('run').hidden = !art.running && (fresh || done === text.length);
-  $('run').textContent = art.running ? t('status.stop') : t('start.rest', { n: text.length - done });
+  $('run').textContent = art.running ? t('status.stop') : t(brief ? 'brief.rest' : 'start.rest', { n: text.length - done });
   $('run').classList.toggle('primary', !art.running);
   if (art.error) showError(art.error);
   place();
@@ -192,6 +197,7 @@ async function load() {
   art = fresh;
   if (first) {
     $('text').innerHTML = art.skeleton; // built in extract.js from allowed tags
+    $('text').prepend(about);
     $('text').append(dots, card);
     $('site').hidden = !/^https?:/.test(art.url);
     if (!$('site').hidden) $('site').textContent = new URL(art.url).hostname.replace(/^www\./, '') + ' \u2197';
@@ -341,7 +347,7 @@ document.addEventListener('choose', () => { if (!art.running && started()) choos
 function exportArticle() {
   const box = $('text').cloneNode(true);
   const both = document.body.classList.contains('both');
-  for (const x of box.querySelectorAll('#dots, #card, .error, .skipnote')) x.remove();
+  for (const x of box.querySelectorAll('#dots, #card, #summary .row, #summary[hidden], .error, .skipnote' + (isBrief() && !document.body.classList.contains('orig-only') ? ', .dropped' : ''))) x.remove();
   if (document.body.classList.contains('orig-only')) for (const x of box.querySelectorAll('.src:not(.only)')) { x.nextElementSibling?.remove(); x.className = 'src only'; }
   if (!both) for (const x of box.querySelectorAll('.src:not(.only)')) x.remove();
   for (const x of box.querySelectorAll('.src:not(.only)')) x.className = 'orig';
@@ -389,6 +395,7 @@ function setView(view) {
   $('views').children[0].setAttribute('aria-pressed', view !== 'translation');
   $('views').children[1].setAttribute('aria-pressed', view !== 'original');
   besideButton();
+  if (art) briefButtons(!art.running && !started());
   card.side = '';
   arrange();
   unlink();
@@ -496,7 +503,7 @@ document.addEventListener('terms', async () => {
 });
 $('site').onclick = (e) => api('POST', '/api/tabs/open', { url: art.url, background: e.ctrlKey || e.metaKey }).catch((x) => showError(x.message));
 $('run').onclick = async () => {
-  if (!art.running) return translate([]);
+  if (!art.running) return isBrief() ? shorten() : translate([]);
   try { await api('POST', path + '/stop'); } catch (e) { showError(e.message); }
 };
 
@@ -520,6 +527,13 @@ document.addEventListener('address', () => showAddress(true));
 
 const menuItem = (text, onclick) => el('button', { type: 'button', role: 'menuitem', textContent: text, onclick: (e) => { e.currentTarget.closest('[popover]').hidePopover(); onclick(); } });
 $('translationMenu').append(menuItem(t('bar.other'), () => document.dispatchEvent(new CustomEvent('choose'))), menuItem(t('bar.again'), () => translateAll(art.lang)));
+$('shorterMenu').addEventListener('beforetoggle', (e) => {
+  if (e.newState !== 'open') return;
+  const again = hasShort() && !shortLeft();
+  $('shorterMenu').replaceChildren(menuItem(t('brief.about'), showAbout), menuItem(t(again ? 'brief.shortAgain' : 'brief.short'), async () => {
+    if (!again || await yesNo(t('brief.shortAgain') + '?', t('brief.confirm'))) shorten(again);
+  }));
+});
 let marked = { bookmarked: false, canBookmark: false };
 function showBar(x) {
   marked = x;

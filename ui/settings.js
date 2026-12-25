@@ -132,6 +132,7 @@ async function openSettings() {
   const termRules = el('textarea', { rows: 12, value: mine.terms || base[now.terms], maxLength: 8000 });
   const textRules = el('textarea', { rows: 9, value: mine.text || base.text, maxLength: 8000 });
   const editRules = el('textarea', { rows: 7, value: mine.edit || base.edit, maxLength: 8000 });
+  const shortRules = el('textarea', { rows: 9, value: mine.short || base.short, maxLength: 8000 });
   let preset = now.terms;
   terms.onchange = () => {
     const touched = termRules.value.trim() !== base[preset];
@@ -140,10 +141,10 @@ async function openSettings() {
     termRules.value = base[preset];
   };
   const reset = el('button', { textContent: t('rules.reset') });
-  reset.onclick = () => { termRules.value = base[preset]; textRules.value = base.text; editRules.value = base.edit; };
+  reset.onclick = () => { termRules.value = base[preset]; textRules.value = base.text; editRules.value = base.edit; shortRules.value = base.short; };
   const changed = (value, was) => (value.trim() === was ? '' : value);
   const rules = el('div', {}, el('p', { className: 'hint', textContent: t('rules.hint') }),
-    field(t('rules.terms'), t('rules.termsHint'), termRules), field(t('rules.text'), t('rules.textHint'), textRules), field(t('rules.editor'), t('rules.editorHint'), editRules), el('div', { className: 'row' }, reset));
+    field(t('rules.terms'), t('rules.termsHint'), termRules), field(t('rules.text'), t('rules.textHint'), textRules), field(t('rules.editor'), t('rules.editorHint'), editRules), field(t('rules.short'), t('rules.shortHint'), shortRules), el('div', { className: 'row' }, reset));
   const who = select([['google', t('settings.byGoogle')], ['model', t('settings.byModel')]], now.explain);
   const length = select([['short', t('length.short')], ['normal', t('length.normal')], ['long', t('length.long')]], now.length);
   const edit = el('input', { type: 'checkbox', checked: now.edit });
@@ -196,7 +197,7 @@ async function openSettings() {
     try {
       await api('PUT', '/api/settings', {
         provider: cards.querySelector(':checked').value, claude: pick('claude'), codex: pick('codex'), ui: ui.value,
-        terms: terms.value, rules: { terms: changed(termRules.value, base[preset]), text: changed(textRules.value, base.text), edit: changed(editRules.value, base.edit) }, explain: who.value, length: length.value, links: links.checked, edit: edit.checked, chunk: +chunk.value, theme: theme.value,
+        terms: terms.value, rules: { terms: changed(termRules.value, base[preset]), text: changed(textRules.value, base.text), edit: changed(editRules.value, base.edit), short: changed(shortRules.value, base.short) }, explain: who.value, length: length.value, links: links.checked, edit: edit.checked, chunk: +chunk.value, theme: theme.value,
       });
       d.close();
     } catch (e) { err.textContent = e.message; err.hidden = false; }

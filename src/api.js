@@ -179,10 +179,41 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
         if (lang) store.switchLang(a, lang); // the previous translation stays
         a.guide = '';
         a.tokens = undefined; // count a new translation from zero
-        for (const b of a.blocks) if (b.kind !== 'code' && T.needsTranslation(b.src)) { delete b.dst; delete b.skip; }
+        for (const b of a.blocks) if (b.kind !== 'code' && T.needsTranslation(b.src)) { delete b.dst; delete b.skip; delete b.short; }
+        a.brief = false; // it was made from the previous translation
       }
       translator.start(a, blocks);
       return json(true);
+    },
+    // A condensed text and a summary do not need a translation. The language is given if there is none yet.
+    'POST articles/short': (id, { lang, again }) => {
+      const a = article(id);
+      if (a.running) throw new Fail(409, t('error.running'));
+      if (lang) store.switchLang(a, checkLang(lang));
+      if (again) for (const b of a.blocks) delete b.short;
+      translator.startShort(a);
+      return json(true);
+    },
+    'POST articles/brief': (id, { on }) => { const a = article(id); a.brief = !!on; store.save(a); return json(true); },
+    'POST articles/summary': (id, { lang, remove }) => {
+      const a = article(id);
+      if (remove) { a.summary = ''; store.save(a); return json(true); }
+      if (lang && lang !== a.lang) {
+        if (a.running) throw new Fail(409, t('error.running'));
+        store.switchLang(a, checkLang(lang));
+      }
+      return events(async (send, signal) => {
+        const to = a.lang;
+        const ans = await agent.run({
+          kind: 'translate', signal, onUsage: translator.counter(a),
+          system: T.withRules(prompts.summary(to), store.dict(to), T.articleText(a)), prompt: T.summaryPrompt(a),
+          onText: (text) => send({ text }),
+        });
+        if (!ans.text.trim()) throw new Error(t('error.noExplanation'));
+        if (a.lang === to) a.summary = ans.text.trim(); else if (a.other?.[to]) a.other[to].summary = ans.text.trim();
+        store.save(a);
+        send({ summary: ans.text.trim() });
+      });
     },
     'POST articles/ask': (id, { note: noteID, block, quote = '', question }) => {
       const a = article(id);

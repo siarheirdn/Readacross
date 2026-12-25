@@ -11,6 +11,10 @@ const needsTranslation = (src) => /\p{L}/u.test(plainText(src.replace(/<code>[\s
 
 const pending = (blocks) => blocks.flatMap((b, i) => (b.kind !== 'code' && !b.dst && !b.skip ? [i] : []));
 
+// Fragments a condensed text is made of. Cells of a table are never dropped, or it would fall apart.
+const shortable = (blocks) => blocks.flatMap((b, i) => (b.kind !== 'code' && !b.skip && needsTranslation(b.src) ? [i] : []));
+const cellsOf = (skeleton) => new Set([...skeleton.matchAll(/<t[dh]\b[^>]* data-b="(\d+)"/g)].map((m) => +m[1]));
+
 // Splits the article into parts that go to the model one by one.
 function splitChunks(blocks, ids, limit = 10_000, most = 60) {
   const out = [];
@@ -141,6 +145,22 @@ function chunkPrompt(a, ids) {
     + `<fragments>\n${ids.map((i) => `@@${i}@@ ${a.blocks[i].src}\n\n`).join('')}</fragments>\n\nTranslate the fragments into ${inEnglish(a.lang)}.`;
 }
 
+// The translation is condensed if there is one: its terms are already settled.
+function shortPrompt(a, ids, keep) {
+  let before = '';
+  for (let i = ids[0] - 1; i >= 0 && before.length < 600; i--) if (a.blocks[i].short) before = plainText(a.blocks[i].short) + '\n' + before;
+  const kept = ids.filter((i) => keep.has(i));
+  let out = '';
+  for (let i = ids[0]; i <= ids.at(-1); i++) {
+    if (ids.includes(i)) out += `@@${i}@@ ${a.blocks[i].kind === 'heading' ? '(heading) ' : ''}${a.blocks[i].dst || a.blocks[i].src}\n\n`;
+    else if (a.blocks[i].kind === 'code') out += '(code sample, it stays as it is)\n\n';
+  }
+  return `Article: ${a.title}\n\n` + (before && `<context>\n${before.slice(-900)}\n</context>\n\n`) + (kept.length ? `<keep>${kept.join(', ')}</keep>\n\n` : '')
+    + `<fragments>\n${out}</fragments>\n\nCondense the fragments in ${inEnglish(a.lang)}.`;
+}
+
+const summaryPrompt = (a) => `<article>\n${a.title}\n${a.url}\n\n${wholeText(a.blocks, 150_000, (b) => (b.skip ? '' : visible(b)))}</article>\n\nSay in ${inEnglish(a.lang)} what this article is about.`;
+
 // The finished translation of a part, for the editor to check.
 const editPrompt = (a, ids) => ['src', 'dst'].map((side, k) => `<${['original', 'translation'][k]}>\n${ids.map((i) => `@@${i}@@ ${a.blocks[i][side]}\n\n`).join('')}</${['original', 'translation'][k]}>\n\n`).join('')
   + `Edit the ${inEnglish(a.lang)} translation.`;
@@ -169,4 +189,4 @@ function termPrompt(a, term, parent, block) {
 
 const originalPrompt = (b, quote) => `Original:\n<<<\n${plainText(b.src)}\n>>>\n\nTranslation:\n<<<\n${plainText(b.dst || '')}\n>>>\n\nSelected in the translation: ${quote}\n`;
 
-module.exports = { withGuide, wrongLang, takeSkip, plainText, needsTranslation, pending, splitChunks, parseMarked, parseTerm, termKey, termRe, withRules, articleText, wrongBlocks, originalPrompt, guidePrompt, chunkPrompt, editPrompt, sameTags, askPrompt, termPrompt };
+module.exports = { shortable, cellsOf, shortPrompt, summaryPrompt, withGuide, wrongLang, takeSkip, plainText, needsTranslation, pending, splitChunks, parseMarked, parseTerm, termKey, termRe, withRules, articleText, wrongBlocks, originalPrompt, guidePrompt, chunkPrompt, editPrompt, sameTags, askPrompt, termPrompt };

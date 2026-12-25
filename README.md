@@ -12,6 +12,7 @@ It is a wrapper around Claude Code and Codex, and that is the point: it runs on 
 Also:
 
 - **Original and translation side by side.** Point at a sentence and its pair lights up.
+- **Read less.** Ask what an article is about and what is useful in it, or get a condensed text: the same article without introductions, digressions and repetition. Neither needs a full translation first.
 - **Your library is on your computer:** articles, translations, answers, dictionary. There is no Readacross server. The text goes only to the model you chose, and a term you click goes to Google.
 
 ## Compared with Google Translate
@@ -64,6 +65,7 @@ The builds are not signed, so the system warns you on the first start. Windows: 
 - **Home page.** Articles, bookmarks, saved files, history and groups. One item can be in several groups: use the button or drag it.
 - **The row above an article.** The title opens the address field, the site name opens the original page. Two switches with the languages show the original, the translation, or both side by side. Next to them are the originals of terms, the text size, and the "Translation" menu: another language, or translate again. Translations into different languages are kept, and switching between them costs nothing. "Translate again" asks first, because it uses your subscription limit. The last menu has bookmarks, groups, saving, printing, all explanations and the settings.
 - **Side by side.** The original is on the left, the translation on the right. Point at a sentence and its pair lights up.
+- **Brief.** "What it is about" writes a short summary above the article. "Condensed text" goes through the article paragraph by paragraph, throws out what gives the reader nothing and shortens the rest; a switch in the row changes between the condensed and the full text at no cost, and the original stays beside it. What counts as padding can be changed in the settings.
 - **Points beside the text.** Point at a paragraph or a term, or select a passage, and points appear next to it. The word or the paragraph they are about is highlighted. They can explain, give an example or take your own question. A filled point already has an answer and opens at once, an empty one sends a request to the model. The answer opens in a card under the paragraph, as wide as the text, and explanations you already have open by themselves when you point at the term.
 - **Terms** are coloured and underlined, in the translation and in the original: dots mean there is no explanation yet, a solid line means there is one. The original stands in brackets beside a translated term, which helps to learn the terms; "Terms" turns this on and off. Click a term without an explanation and Google's AI search answers in the same card: this does not use your subscription, and Google receives the term and the article title. The settings can switch this click to the model from your subscription.
 - **Dictionary.** "Remember" at a term or a selected word sets how to write it in translations. The dictionary is shared by all articles but separate for each target language.
@@ -113,8 +115,8 @@ Node.js 22.12 or newer is needed.
 
 Every push to `main` is tested and built for Windows, macOS and Linux. To make a release, set the version in `package.json`, commit, then push a tag with the same number:
 
-    git tag v0.21.3
-    git push origin v0.21.3
+    git tag v0.22.0
+    git push origin v0.22.0
 
 GitHub builds the program and prepares a draft release with the files. Check it and press "Publish release".
 

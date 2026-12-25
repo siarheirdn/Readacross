@@ -409,3 +409,32 @@ test('PATH from the Windows registry', () => {
   assert.deepEqual(registryPath(out, { UserProfile: 'C:\\Users\\me' }), ['C:\\Users\\me\\.local\\bin', 'C:\\Program Files\\X']);
   assert.deepEqual(registryPath('ERROR'), []);
 });
+
+test('a condensed text: dropped fragments, table cells, what the model missed, languages', async () => {
+  const { Translator } = require('../src/translate');
+  const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'c-')));
+  const text = (src, dst) => ({ kind: 'text', src, ...(dst && { dst }) });
+  const a = store.add({ url: 'https://x', title: 'T', skeleton: '<h1 data-b="0"></h1><p data-b="1"></p><p data-b="2"></p><pre data-b="3"></pre><table><tr><td data-b="4"></td></tr></table><p data-b="5"></p><p data-b="6"></p>',
+    blocks: [{ kind: 'heading', src: 'Title', dst: 'Titel' }, text('Long ago', 'Vor langer Zeit'), text('A fact', 'Ein Fakt'), { kind: 'code', src: 'x = 1' }, text('Cell', 'Zelle'), text('Lost', 'Verloren'), text('42', '42')] });
+  a.lang = 'de';
+  const asked = [];
+  const agent = { run: async ({ prompt, onUsage }) => {
+    asked.push(prompt);
+    onUsage({ read: 10, cached: 0, wrote: 1 });
+    return { text: asked.length === 1 ? '@@0@@ -\n@@1@@ -\n@@2@@ Fakt\n@@4@@ -' : '@@0@@ (heading) Kurz' };
+  } };
+  const tr = new Translator(store, agent);
+  tr.startShort(a);
+  assert.deepEqual([a.running, a.job, a.brief], [true, 'short', true]);
+  while (a.running) await new Promise((ok) => setTimeout(ok, 5));
+  // The title and the cell are kept, a missed fragment stays whole, numbers are not sent at all.
+  assert.deepEqual(a.blocks.map((b) => b.short), ['Kurz', '', 'Fakt', undefined, 'Zelle', 'Verloren', undefined]);
+  assert.match(asked[0], /<keep>0, 4<\/keep>[\s\S]*Vor langer Zeit[\s\S]*code sample/);
+  assert.ok(!asked[0].includes('@@6@@') && !asked[1].includes('@@2@@'));
+  assert.deepEqual([a.tokens.read, a.job, a.blocks[1].dst], [20, undefined, 'Vor langer Zeit']);
+  a.summary = 'S';
+  store.switchLang(a, 'es');
+  assert.deepEqual([a.summary, a.brief, a.blocks[2].short], [undefined, undefined, undefined]);
+  store.switchLang(a, 'de');
+  assert.deepEqual([a.summary, a.brief, a.blocks[1].short, a.blocks[2].short], ['S', true, '', 'Fakt']);
+});

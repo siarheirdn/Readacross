@@ -26,7 +26,7 @@ const jobKey = (p, k) => [p.block, p.quote, k].join('|');
 
 function pointsOf(p) {
   if (art.blocks[p.block].kind === 'code') return ['code', 'codeRisks', 'ask'];
-  return ['explain', 'example', 'ask', ...(isShort(p) ? ['google', 'rule'] : !p.quote && started() ? ['redo'] : [])];
+  return ['explain', 'example', 'ask', ...(isShort(p) ? ['google', 'rule'] : !p.quote && started() && !isBrief() ? ['redo'] : [])];
 }
 
 // Everything already said about a place, for one point.
@@ -200,6 +200,7 @@ function release() { clearTimeout(timer); aim(null); }
 
 // openNote opens a saved conversation: the paragraph is marked on the left, and all of them are in the menu.
 function openNote(n) {
+  if (isDropped(art.blocks[n.block])) setBrief(false); // the condensed text has no such paragraph
   const p = { block: n.block, quote: n.quote || '' }, q = n.messages.at(-1)?.q;
   aim(p, pointsOf(p).find((k) => QUESTIONS[k] && !isTerm(p, k) && questionOf(k) === q) || 'ask');
   held = true;
