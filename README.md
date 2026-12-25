@@ -64,7 +64,7 @@ The builds are not signed, so the system warns you on the first start. Windows: 
 - **Home page.** Articles, bookmarks, saved files, history and groups. One item can be in several groups: use the button or drag it.
 - **Translation.** The first menu above an article changes the language, starts the translation again and opens the original page. Translations into different languages are kept side by side, and switching between them costs nothing. "Translate again" asks first, because it uses your subscription limit.
 - **Side by side.** The original is on the left, the translation on the right. Point at a sentence and its pair lights up.
-- **Terms** are coloured and underlined with dots. Point at a translated term to see the original. Click it and Google's AI search answers in the panel on the right: this does not use your subscription, and Google receives the term and the article title. The settings can switch explanations to the model from your subscription.
+- **Terms** are coloured and underlined with dots. The original stands in brackets beside a translated term, which helps to learn the terms; this can be turned off in the settings. Click a term and Google's AI search answers in the panel on the right: this does not use your subscription, and Google receives the term and the article title. The settings can switch explanations to the model from your subscription.
 - **Dictionary.** Select a word to get an explanation, ask a question or remember how to write it. The dictionary is shared by all articles but separate for each target language.
 - **What is not the article,** such as menus and comments, stays in the original with a "Translate" button.
 - **Questions.** Select words or a passage to see the original and ask about it. Answers are kept with the article.
@@ -113,8 +113,8 @@ Node.js 22.12 or newer is needed.
 
 Every push to `main` is tested and built for Windows, macOS and Linux. To make a release, set the version in `package.json`, commit, then push a tag with the same number:
 
-    git tag v0.18.0
-    git push origin v0.18.0
+    git tag v0.19.0
+    git push origin v0.19.0
 
 GitHub builds the program and prepares a draft release with the files. Check it and press "Publish release".
 

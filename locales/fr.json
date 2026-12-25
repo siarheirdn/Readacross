@@ -139,6 +139,8 @@
   "settings.languageAdded": "Ajouté : {name}. Cliquez sur « Enregistrer » pour l’activer.",
   "settings.languageMissing": "Lignes manquantes : {n}, elles seront en anglais.",
   "settings.templateSaved": "Enregistré. Traduisez les lignes, puis ajoutez le fichier ici.",
+  "settings.beside": "Afficher l’original à côté des termes traduits",
+  "settings.besideHint": "entre parenthèses, aide à retenir les termes",
   "settings.size": "Taille du texte",
   "settings.theme": "Apparence",
   "settings.explanations": "Explications",

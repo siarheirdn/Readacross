@@ -139,6 +139,8 @@
   "settings.languageAdded": "Added: {name}. Press “Save” to switch to it.",
   "settings.languageMissing": "Lines missing: {n}, they will be in English.",
   "settings.templateSaved": "Saved. Translate the lines, then add the file here.",
+  "settings.beside": "Show the original beside translated terms",
+  "settings.besideHint": "in brackets, helps to learn the terms",
   "settings.size": "Text size",
   "settings.theme": "Appearance",
   "settings.explanations": "Explanations",

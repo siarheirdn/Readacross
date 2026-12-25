@@ -139,6 +139,8 @@
   "settings.languageAdded": "Добавлен: {name}. Нажми «Сохранить», чтобы включить его.",
   "settings.languageMissing": "Не хватает строк: {n}, они будут на английском.",
   "settings.templateSaved": "Сохранено. Переведи строки и добавь файл здесь.",
+  "settings.beside": "Показывать оригинал рядом с переводом термина",
+  "settings.besideHint": "в скобках, помогает запоминать термины",
   "settings.size": "Размер текста",
   "settings.theme": "Оформление",
   "settings.explanations": "Пояснения",

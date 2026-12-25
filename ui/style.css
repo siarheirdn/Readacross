@@ -83,6 +83,8 @@ pre { background: var(--side); border-radius: 6px; padding: 14px; overflow-x: au
 [data-b].active { background: var(--mark); }
 .term { cursor: pointer; color: var(--term); border-bottom: 2px dotted var(--term); border-radius: 2px; }
 .term.known { border-bottom-style: solid; }
+/* The original beside a translated term. Side by side the original is in view anyway. */
+@media screen { .beside:not(.both) .dst .term.foreign:not(.told)::after { content: " (" attr(data-orig) ")"; color: var(--dim); font-size: .88em; } }
 .term:hover, .term[aria-expanded="true"] { background: var(--mark); }
 .termbox { margin: 0 0 1.2em; padding: 14px 18px 8px; background: var(--side); border-radius: 8px; font: 15px/1.55 "Segoe UI", system-ui, sans-serif; animation: unfold .18s ease-out; }
 .termbox .termbox { margin: 12px 0 6px; background: var(--bg); }
@@ -264,7 +266,7 @@ dialog.small { width: min(420px, 92vw); }
 @media print {
   :root { color-scheme: light; }
   .reader { display: block; height: auto; background: #fff; }
-  .term.first::after { content: " (" attr(data-orig) ")"; }
+  .term.first:not(.told)::after { content: " (" attr(data-orig) ")"; }
   #progress, .skipnote, #tip, #ribbon, .bar, .start, #panel, #error, .termbox .row { display: none !important; }
   .cols { display: block; }
   #text { overflow: visible; padding: 0; font-size: 11.5pt; }

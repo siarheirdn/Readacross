@@ -206,11 +206,17 @@ const explained = (key) => art.terms[key] || (base[key]?.text ? { ...base[key], 
 // Terms already explained are underlined with a solid line.
 function paintTerms() {
   const seen = new Set();
+  const letters = (s) => termKey(s).replace(/[^\p{L}\p{N}]/gu, ''); // "multitenant" is the same as "multi-tenant"
+  document.body.classList.toggle('beside', settings.beside);
   for (const x of $('text').querySelectorAll('.dst .term')) {
-    const key = termKey(x.dataset.term), same = termKey(x.textContent).includes(key.replace(/s$/, ''));
+    const orig = x.dataset.term.replace(/\s*\([^()]*\)\s*$/, '') || x.dataset.term; // without its own abbreviation in brackets
+    const key = termKey(orig), same = letters(x.textContent).includes(letters(orig).replace(/s$/, ''));
     x.classList.toggle('foreign', !same); // translated: show the original on hover
     x.classList.toggle('first', !same && !seen.has(key));
-    if (!same) { seen.add(key); x.dataset.orig = x.dataset.term; }
+    if (!same) { seen.add(key); x.dataset.orig = orig; }
+    // The translation may already have the original in brackets after the term.
+    const next = x.nextSibling?.nodeType === Node.TEXT_NODE ? x.nextSibling.data.match(/^\s*\(([^()]*)\)/) : null;
+    x.classList.toggle('told', !!next && letters(next[1]).includes(letters(orig).replace(/s$/, '')));
   }
   for (const t of document.querySelectorAll('.term')) t.classList.toggle('known', !!explained(termKey(t.dataset.term)));
   linkTerms();
@@ -683,7 +689,7 @@ function exportArticle() {
   if (document.body.classList.contains('orig-only')) for (const x of box.querySelectorAll('.src:not(.only)')) { x.nextElementSibling?.remove(); x.className = 'src only'; }
   if (!both) for (const x of box.querySelectorAll('.src:not(.only)')) x.remove();
   for (const x of box.querySelectorAll('.src:not(.only)')) x.className = 'orig';
-  for (const x of box.querySelectorAll('.term')) { const e = document.createElement('i'); e.append(...x.childNodes); if (x.classList.contains('first')) x.after(` (${x.dataset.orig})`); x.replaceWith(e); }
+  for (const x of box.querySelectorAll('.term')) { const e = document.createElement('i'); e.append(...x.childNodes); if (x.matches('.first:not(.told)')) x.after(` (${x.dataset.orig})`); x.replaceWith(e); }
   for (const x of box.querySelectorAll('[data-b]')) { x.removeAttribute('data-b'); x.removeAttribute('class'); }
   const flat = (md) => { const d = el('div'); d.append(renderMarkdown(md)); for (const x of d.querySelectorAll('.term')) x.replaceWith(...x.childNodes); return d.innerHTML; };
   const terms = Object.entries(art.terms).map(([key, x]) => `<h3>${esc(base[key]?.term || key)}</h3>${flat(x.text)}${x.here ? flat(x.here) : ''}${(x.links || []).filter((l) => webURL(l.url)).map((l) => `<p><a href="${esc(webURL(l.url))}">${esc(l.title)}</a></p>`).join('')}`);
@@ -696,7 +702,7 @@ function exportArticle() {
 <style>:root{color-scheme:light dark}body{max-width:760px;margin:40px auto;padding:0 20px;font:18px/1.6 Cambria,Charter,Georgia,serif}img{max-width:100%;height:auto}pre{overflow-x:auto;padding:12px;background:#8882;border-radius:6px}code{font:.88em Consolas,monospace}table{border-collapse:collapse}td,th{border:1px solid #8886;padding:6px 10px;text-align:left}i{font-style:normal;border-bottom:2px dotted}.orig{display:block;opacity:.7;font-size:.85em}blockquote{margin:1em 0;padding-left:16px;border-left:3px solid #8886}</style></head>
 <body>${url ? `<p><a href="${esc(url)}">${esc(url)}</a></p>` : ''}${box.innerHTML}${extra}</body></html>`;
 }
-document.addEventListener('settings-saved', async () => { try { settings = await api('GET', '/api/settings'); document.documentElement.style.setProperty('--size', settings.size + 'px'); setView(settings.view); showInfo(); } catch { /* the old label stays */ } });
+document.addEventListener('settings-saved', async () => { try { settings = await api('GET', '/api/settings'); document.documentElement.style.setProperty('--size', settings.size + 'px'); setView(settings.view); showInfo(); steady(paintTerms); } catch { /* the old label stays */ } });
 // What to show: translation, original or both. The paragraph being read stays in place.
 function setView(view) {
   steady(() => {
@@ -787,8 +793,8 @@ const tip = el('div', { id: 'tip', hidden: true, role: 'tooltip' });
 document.body.append(tip);
 function showTip(e) {
   const x = e.target.closest?.('.term.foreign');
-  tip.hidden = !x;
-  if (!x) return;
+  tip.hidden = !x || getComputedStyle(x, '::after').content.includes('(');
+  if (tip.hidden) return;
   tip.textContent = x.dataset.orig;
   tip.lang = 'en';
   const r = x.getClientRects()[0], w = tip.offsetWidth, h = tip.offsetHeight;

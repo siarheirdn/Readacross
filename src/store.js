@@ -20,7 +20,7 @@ const DEFAULTS = {
   provider: '', // empty: take the program that is installed
   claude: tool(), codex: tool(),
   target: '', ui: '', // target language and interface language
-  view: 'translation', explain: 'google', terms: 'usual', length: 'normal', links: true, edit: true, chunk: 10_000, theme: 'system', size: 18,
+  view: 'translation', explain: 'google', terms: 'usual', length: 'normal', links: true, edit: true, beside: true, chunk: 10_000, theme: 'system', size: 18,
 };
 const OPTIONS = { provider: ['', 'claude', 'codex'], target: TARGETS, view: ['translation', 'original', 'both'], explain: ['google', 'model'], terms: ['keep', 'usual'], length: ['short', 'normal', 'long'], theme: ['system', 'light', 'dark'], size: [16, 18, 20, 22], chunk: [5000, 10_000, 20_000] };
 
@@ -29,7 +29,7 @@ const OPTIONS = { provider: ['', 'claude', 'codex'], target: TARGETS, view: ['tr
 function tidySettings(raw, first = { ui: 'en', target: 'en' }) {
   const s = structuredClone(DEFAULTS);
   for (const [k, allowed] of Object.entries(OPTIONS)) if (allowed.includes(raw?.[k])) s[k] = raw[k];
-  for (const k of ['links', 'edit']) if (typeof raw?.[k] === 'boolean') s[k] = raw[k];
+  for (const k of ['links', 'edit', 'beside']) if (typeof raw?.[k] === 'boolean') s[k] = raw[k];
   s.ui = typeof raw?.ui === 'string' && raw.ui ? raw.ui : first.ui;
   s.target ||= first.target;
   for (const p of ['claude', 'codex']) {
