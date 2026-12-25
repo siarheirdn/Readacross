@@ -158,7 +158,6 @@ async function openSettings() {
     edit.onchange();
   };
   const links = el('input', { type: 'checkbox', checked: now.links });
-  const size = select([['16', t('size.small')], ['18', t('size.normal')], ['20', t('size.large')], ['22', t('size.huge')]], String(now.size));
   const theme = select([['system', t('theme.system')], ['light', t('theme.light')], ['dark', t('theme.dark')]], now.theme);
   const err = el('p', { className: 'error', hidden: true });
   const save = el('button', { className: 'primary', textContent: t('common.save') });
@@ -181,7 +180,7 @@ async function openSettings() {
     [t('rules.edit'), field(t('settings.terms'), t('settings.termsHint'), terms), rules],
     [t('settings.explanations'), field(t('settings.explain'), t('settings.explainHint'), who), own, ...column(2)],
     [t('settings.interface'), field(t('settings.uiLanguage'), '', ui), el('div', { className: 'row' }, addLang, template, dropLang), note,
-      field(t('settings.size'), '', size), field(t('settings.theme'), '', theme)],
+      field(t('settings.theme'), '', theme)],
   ].map(([name, ...body]) => ({ tab: el('button', { type: 'button', textContent: name }), pane: el('section', { className: 'pane', ariaLabel: name }, ...body) }));
   const showGroup = (g) => { for (const x of groups) { x.pane.hidden = x !== g; x.tab.ariaCurrent = String(x === g); } };
   for (const g of groups) g.tab.onclick = () => showGroup(g);
@@ -197,7 +196,7 @@ async function openSettings() {
     try {
       await api('PUT', '/api/settings', {
         provider: cards.querySelector(':checked').value, claude: pick('claude'), codex: pick('codex'), ui: ui.value,
-        terms: terms.value, rules: { terms: changed(termRules.value, base[preset]), text: changed(textRules.value, base.text), edit: changed(editRules.value, base.edit) }, explain: who.value, length: length.value, links: links.checked, edit: edit.checked, chunk: +chunk.value, size: +size.value, theme: theme.value,
+        terms: terms.value, rules: { terms: changed(termRules.value, base[preset]), text: changed(textRules.value, base.text), edit: changed(editRules.value, base.edit) }, explain: who.value, length: length.value, links: links.checked, edit: edit.checked, chunk: +chunk.value, theme: theme.value,
       });
       d.close();
     } catch (e) { err.textContent = e.message; err.hidden = false; }

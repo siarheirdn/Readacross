@@ -22,7 +22,7 @@ const DEFAULTS = {
   target: '', ui: '', // target language and interface language
   view: 'translation', explain: 'google', terms: 'usual', length: 'normal', links: true, edit: true, beside: true, chunk: 10_000, theme: 'system', size: 18,
 };
-const OPTIONS = { provider: ['', 'claude', 'codex'], target: TARGETS, view: ['translation', 'original', 'both'], explain: ['google', 'model'], terms: ['keep', 'usual'], length: ['short', 'normal', 'long'], theme: ['system', 'light', 'dark'], size: [16, 18, 20, 22], chunk: [5000, 10_000, 20_000] };
+const OPTIONS = { provider: ['', 'claude', 'codex'], target: TARGETS, view: ['translation', 'original', 'both'], explain: ['google', 'model'], terms: ['keep', 'usual'], length: ['short', 'normal', 'long'], theme: ['system', 'light', 'dark'], size: [14, 16, 18, 20, 22, 24, 28, 32], chunk: [5000, 10_000, 20_000] };
 
 // Settings may come from an earlier version, so take only values that make sense.
 // first: what to use if the languages have not been chosen yet.

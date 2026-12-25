@@ -179,7 +179,7 @@ async function load() {
   const [terms, look] = await Promise.all([other ? api('GET', '/api/terms/' + fresh.lang) : base, first ? api('GET', '/api/settings') : null]);
   if (look) { settings = look; setView(look.view); }
   base = terms;
-  if (look) document.documentElement.style.setProperty('--size', look.size + 'px');
+  if (look) showSize(look.size);
   art = fresh;
   if (first) {
     $('site').hidden = !/^https?:/.test(art.url);
@@ -703,8 +703,28 @@ function exportArticle() {
 <style>:root{color-scheme:light dark}body{max-width:760px;margin:40px auto;padding:0 20px;font:18px/1.6 Cambria,Charter,Georgia,serif}img{max-width:100%;height:auto}pre{overflow-x:auto;padding:12px;background:#8882;border-radius:6px}code{font:.88em Consolas,monospace}table{border-collapse:collapse}td,th{border:1px solid #8886;padding:6px 10px;text-align:left}i{font-style:normal;border-bottom:2px dotted}.orig{display:block;opacity:.7;font-size:.85em}blockquote{margin:1em 0;padding-left:16px;border-left:3px solid #8886}</style></head>
 <body>${url ? `<p><a href="${esc(url)}">${esc(url)}</a></p>` : ''}${box.innerHTML}${extra}</body></html>`;
 }
-document.addEventListener('settings-saved', async () => { try { settings = await api('GET', '/api/settings'); document.documentElement.style.setProperty('--size', settings.size + 'px'); setView(settings.view); showInfo(); steady(paintTerms); } catch { /* the old label stays */ } });
+document.addEventListener('settings-saved', async () => { try { const now = await api('GET', '/api/settings'); if (sizing) now.size = settings.size; settings = now; steady(() => showSize(settings.size)); setView(settings.view); showInfo(); steady(paintTerms); } catch { /* the old label stays */ } });
 // What to show: translation, original or both. The paragraph being read stays in place.
+// The size of the text in the article. It is saved a moment after the last press.
+const SIZES = [14, 16, 18, 20, 22, 24, 28, 32];
+let sizing = 0;
+function showSize(size) {
+  document.documentElement.style.setProperty('--size', size + 'px');
+  $('smaller').disabled = size <= SIZES[0];
+  $('larger').disabled = size >= SIZES.at(-1);
+}
+function resizeText(step) {
+  const size = SIZES[SIZES.indexOf(settings.size) + step];
+  if (!size) return;
+  settings.size = size;
+  unlink();
+  steady(() => showSize(size));
+  clearTimeout(sizing);
+  sizing = setTimeout(() => { sizing = 0; api('PUT', '/api/settings', { size }).catch((e) => showError(e.message)); }, 400);
+}
+$('smaller').onclick = () => resizeText(-1);
+$('larger').onclick = () => resizeText(1);
+
 function setView(view) {
   steady(() => {
     document.body.classList.toggle('both', view === 'both');
