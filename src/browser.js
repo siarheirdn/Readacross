@@ -264,7 +264,7 @@ class Browser {
     this.state();
   }
 
-  // ---- explanations by Google. The page is shown over an empty place in the panel of the article,
+  // ---- explanations by Google. The page is shown over an empty place in a card of the article,
   // the article says where that place is.
   explain(term) {
     const tab = this.active, a = this.store.get(tab.article);
@@ -275,10 +275,11 @@ class Browser {
       view.setVisible(false);
       this.win.contentView.addChildView(view);
       const p = view.webContents;
-      // Sources from the answer open in a normal tab, the panel itself stays on Google.
+      // Sources from the answer open in a normal tab, the card itself stays on Google.
       p.on('will-navigate', (e) => { if (!isGoogle(e.url)) { e.preventDefault(); this.openURL(e.url); } });
       p.setWindowOpenHandler(({ url, disposition }) => { this.openURL(url, { background: disposition === 'background-tab' }); return { action: 'deny' }; });
       p.on('did-fail-load', (_, code, text, url, main) => { if (main && code !== -3) this.warn(t('dialog.cantOpen'), `${url}\n${text}`); });
+      p.on('before-input-event', (_, e) => { if (e.type === 'keyDown' && e.key === 'Escape') this.closeSide(); });
       this.contextMenu(p, null, true);
     }
     if (this.side.tab && this.side.tab !== tab) { this.tell(this.side.tab, 'side'); this.side.rect = null; }
@@ -292,13 +293,14 @@ class Browser {
     this.layout();
   }
 
-  closeSide() {
+  // quiet: the article asked for it itself and does not need to be told.
+  closeSide(quiet = false) {
     const s = this.side;
     if (!s) return;
     this.side = null;
     this.win.contentView.removeChildView(s.view);
     s.view.webContents.close();
-    this.tell(s.tab, 'side');
+    if (!quiet) this.tell(s.tab, 'side');
   }
 
   // keepSelection puts into the dictionary what the user selected in the answer.

@@ -14,6 +14,7 @@ const card = el('section', { id: 'card', hidden: true, tabIndex: -1, role: 'dial
 
 const QUESTIONS = { explain: 'simple', example: 'example', code: 'code', codeRisks: 'codeRisks' };
 const NAMES = { explain: 'card.explain', example: 'quick.example', code: 'quick.code', codeRisks: 'quick.codeRisks', ask: 'card.ask', google: 'card.google', rule: 'card.rule', redo: 'read.again' };
+const FROM_GOOGLE = 340; // the least height at which Google's page is readable
 const HINTS = { ask: 'card.askHint', google: 'card.googleHint', rule: 'rule.title', redo: 'card.costs' };
 const isShort = (p) => !!p?.quote && p.quote.length <= 80 && art.blocks[p.block].kind !== 'code';
 const isTerm = (p, k) => k === 'explain' && isShort(p); // goes to the dictionary, the rest are conversations
@@ -39,7 +40,8 @@ const isReady = (p, k) => (isTerm(p, k) ? !!explained(termKey(p.quote)) : answer
 function drawDots() {
   const focused = [...dots.children].indexOf(document.activeElement);
   dots.setAttribute('aria-label', at.quote || t('card.paragraph'));
-  dots.replaceChildren(...pointsOf(at).map((k) => {
+  const name = el('strong', { className: at.quote ? 'word' : '', textContent: at.quote ? wordOf(at) : t(art.blocks[at.block].kind === 'code' ? 'card.code' : 'card.whole') });
+  dots.replaceChildren(name, ...pointsOf(at).map((k) => {
     const ready = isReady(at, k), busy = jobs.get(jobKey(at, k));
     const b = el('button', { type: 'button', className: [k, ready && 'ready', busy && !busy.error && 'busy'].filter(Boolean).join(' '), title: t(HINTS[k] || (ready ? 'card.ready' : 'card.costs')) }, el('i'), t(NAMES[k]));
     b.setAttribute('aria-pressed', kind === k);
@@ -55,9 +57,15 @@ function draw() {
   card.hidden = !at || !kind;
   for (const x of $('text').querySelectorAll('.term[aria-expanded="true"]')) x.setAttribute('aria-expanded', 'false');
   marks();
+  showAim();
+  if (kind !== 'google') closeGoogle();
   if (!at) { card.replaceChildren(); return; }
   drawDots();
   if (kind) {
+    // Google's page is a separate view that cannot scroll with the text, so its card stays still.
+    const home = kind === 'google' ? document.querySelector('.cols') : $('text');
+    if (card.parentElement !== home) home.append(card);
+    card.classList.toggle('google', kind === 'google');
     card.setAttribute('aria-label', at.quote || t('card.paragraph'));
     card.replaceChildren(...cardParts());
     at.word?.setAttribute('aria-expanded', 'true');
@@ -73,6 +81,7 @@ function cardParts() {
   const head = el('div', { className: 'head' });
   if (trail.length) head.append(quiet('‹ ' + (trail.at(-1).at.quote || t('card.paragraph')), () => { ({ at, kind } = trail.pop()); draw(); }));
   head.append(el('strong', { className: 'clamp', textContent: p.quote || t('card.paragraph') }), quiet(t('common.close'), () => { const { word } = at; release(); word?.focus(); }));
+  if (k === 'google') return googleParts(head);
   if (k === 'rule') return [head, ruleForm(p.block, p.quote)];
 
   const body = el('div', { className: 'body' }), row = el('div', { className: 'row' });
@@ -164,13 +173,13 @@ async function run(k, asked) {
 }
 
 function pick(k) {
-  if (k === 'google') { askGoogle(at.quote, at.word?.closest('#text') ? at.word.textContent.trim() : at.quote); return; }
   if (k === 'redo') { translate([at.block]); return; }
   if (held && kind === k) { kind = ''; held = false; draw(); return; }
   if (kind !== k) card.side = '';
   kind = k;
   held = true;
   const job = jobs.get(jobKey(at, k));
+  if (k === 'google') askGoogle(at.quote);
   if (QUESTIONS[k] && !isReady(at, k) && (!job || job.error)) run(k); else draw();
   if (k === 'ask') card.querySelector('textarea').focus({ preventScroll: true });
 }
@@ -215,13 +224,15 @@ function arrange(growing = false) {
       dots.style.left = Math.max(pad[0], Math.min(spot ? X(spot.left) : pad[0], text.clientWidth - pad[1] - dots.offsetWidth)) + 'px';
     }
   }
-  if (card.hidden) return;
+  if (card.hidden) { place(); return; }
   const under = two || dots.classList.contains('flat') ? dots.offsetTop + dots.offsetHeight : 0; // the card must not cover the points
+  if (kind === 'google') { arrangeGoogle({ top: top - view[0], bottom: Math.max(bottom, under) - view[0], line: line.map((v) => v - view[0]), under: under - view[0], pad }); return; }
   const below = Math.max(bottom, under) + 6, rooms = { below: view[1] - below - 10, above: top - view[0] - 10, line: view[1] - Math.max(line[1], under) - 16 };
   if (!card.side) {
     card.side = rooms.below >= 180 ? 'below' : rooms.above >= 240 ? 'above' : 'line';
     card.style.maxHeight = Math.max(180, Math.min(560, rooms[card.side])) + 'px'; // a longer answer scrolls inside
   }
+  card.style.height = '';
   Object.assign(card.style, { left: pad[0] + 'px', width: text.clientWidth - pad[0] - pad[1] + 'px' });
   card.style.top = card.side === 'above' ? 'auto' : (card.side === 'below' ? below : Math.max(line[1], under) + 6) + 'px';
   card.style.bottom = card.side === 'above' ? text.clientHeight - top + 6 + 'px' : 'auto';
@@ -234,7 +245,39 @@ function columns(h) {
   return a?.width && b?.width && b.left - a.right >= SIDE ? [a.right, b.left] : null;
 }
 const hasRoom = (h) => !!columns(h) || parseFloat(getComputedStyle($('text')).paddingRight) >= SIDE;
+// The card with Google's page: under the paragraph, above it, or beside the line if the paragraph is long.
+function arrangeGoogle({ top, bottom, line, under, pad }) {
+  const all = $('text').clientHeight;
+  if (!card.side) {
+    const room = { below: [bottom + 6, all - 10], above: [10, top - 6], line: [Math.max(line[1], under) + 6, all - 10], over: [10, line[0] - 6] };
+    const size = (k) => room[k][1] - room[k][0];
+    card.side = ['below', 'above', 'line', 'over'].find((k) => size(k) >= FROM_GOOGLE) || (size('line') > size('over') ? 'line' : 'over');
+    const [from, to] = room[card.side], height = Math.min(Math.max(to - from, 200), 620);
+    Object.assign(card.style, { maxHeight: 'none', bottom: 'auto', height: height + 'px', top: (card.side === 'above' || card.side === 'over' ? Math.max(10, to - height) : Math.min(from, all - height - 10)) + 'px' });
+  }
+  Object.assign(card.style, { left: pad[0] + 'px', width: $('text').clientWidth - pad[0] - pad[1] + 'px' });
+  place();
+}
 addEventListener('resize', () => { card.side = ''; arrange(); });
+
+// What the points are about is seen in the text: a filled word (and the same word in the original),
+// a selected passage, or the whole paragraph.
+const wordOf = (p) => (p.word?.isConnected ? p.word.textContent.trim() : p.quote);
+function showAim() {
+  for (const x of $('text').querySelectorAll('.aimed')) x.classList.remove('aimed');
+  CSS.highlights.delete('aim');
+  if (!at) return;
+  if (at.quote || kind) unlink(); // the pair of the sentence would only confuse here
+  if (!at.quote) { holder(at.block)?.classList.add('aimed'); return; }
+  const ranges = at.range ? [at.range] : [];
+  if (at.word && !card.contains(at.word)) at.word.classList.add('aimed');
+  const src = at.word && holder(at.block)?.querySelector(':scope > .src:not(.only)');
+  if (src) ranges.push(...wordRanges(src, at.quote));
+  if (!ranges.length) return;
+  const mark = new Highlight(...ranges);
+  mark.priority = 1; // over the colour of terms
+  CSS.highlights.set('aim', mark);
+}
 
 // ---- the pointer. A short pause before anything changes, so that a passing pointer opens nothing.
 let timer = 0, last = null;
@@ -297,9 +340,9 @@ function openTerm(word, byKey) {
   if (!inside && held && at?.word === word) { release(); return; }
   const next = inside ? { block: at.block, quote: term, parent: at.quote } : { block: +word.closest('[data-b]').dataset.b, quote: term, word };
   // The settings say who explains terms. A ready explanation opens in any case.
-  if (!ready && settings.explain === 'google') { if (!inside) aim(next); askGoogle(term, word.textContent.trim()); return; }
+  const byGoogle = !ready && settings.explain === 'google';
   if (inside) { trail.push({ at, kind }); at = next; kind = ''; held = false; } else aim(next);
-  pick('explain');
+  pick(byGoogle ? 'google' : 'explain');
   if (byKey) card.focus({ preventScroll: true });
 }
 $('text').addEventListener('click', (e) => {

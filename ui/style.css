@@ -55,8 +55,7 @@ dialog .row { margin-top: 12px; }
 #progress progress { flex: 1; min-width: 80px; height: 8px; accent-color: var(--accent); }
 #tokens:not(:empty) { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 .reader > .error { margin: 0; padding: 8px 20px; border-bottom: 1px solid var(--line); }
-.cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-.cols.with-panel { grid-template-columns: minmax(0, 1fr) min(var(--panel, clamp(380px, 38vw, 560px)), calc(100% - 320px)); }
+.cols { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 #text { position: relative; overflow-y: auto; padding: 24px max(170px, calc(50% - 360px)) 30vh max(24px, calc(50% - 360px)); font: var(--size, 18px)/1.65 Cambria, Charter, Georgia, serif; overflow-wrap: break-word; }
 #text h1 { font-size: 1.75em; margin: 0 0 .7em; }
 #text h2 { font-size: 1.35em; margin: 1.6em 0 .5em; }
@@ -73,9 +72,7 @@ dialog .row { margin-top: 12px; }
 #text :not(pre) > code, .a :not(pre) > code { background: var(--side); border-radius: 4px; padding: .1em .3em; }
 pre { background: var(--side); border-radius: 6px; padding: 14px; overflow-x: auto; line-height: 1.45; white-space: pre; }
 [data-b] { cursor: pointer; border-radius: 4px; }
-[data-b]:hover { background: var(--side); }
 [data-b].noted { box-shadow: -8px 0 0 var(--bg), -11px 0 0 var(--accent); }
-[data-b].active { background: var(--mark); }
 .term { cursor: pointer; color: var(--term); border-bottom: 2px dotted var(--term); border-radius: 2px; }
 .term.known { border-bottom-style: solid; }
 /* The original beside a translated term. Side by side the original is in view anyway. */
@@ -89,14 +86,19 @@ pre { background: var(--side); border-radius: 6px; padding: 14px; overflow-x: au
 .orig-only .src { display: inline; }
 .both .src:not(.only) { display: block; font: 14px/1.5 "Segoe UI", system-ui, sans-serif; color: var(--dim); margin-bottom: .3em; }
 .both #text { container-type: inline-size; padding-inline: max(24px, calc(50% - 640px)); }
-.both [data-b]:hover, .both [data-b].active { background: none; }
-.both .active > :is(.src, .dst) { background: var(--mark); border-radius: 4px; }
 @container (min-width: 720px) {
   .both .src:has(+ .dst), .both .src + .dst { display: inline-block; vertical-align: top; width: calc(50% - 86px); }
   .both .src:has(+ .dst) { margin: 0; font: inherit; }
   .both .src + .dst { margin-inline-start: 172px; }
   .both :is(td, th) > .dst, .both :is(td, th) > .src { display: block !important; width: auto !important; margin-inline-start: 0 !important; }
 }
+/* What the points are about: the whole paragraph, or one filled word. */
+[data-b].aimed { background: var(--mark); }
+.both [data-b].aimed { background: none; }
+.both [data-b].aimed > :is(.src, .dst) { background: var(--mark); border-radius: 4px; }
+.term.aimed, .term.aimed:hover, .term.aimed[aria-expanded="true"] { background: var(--term); color: var(--bg); }
+#text .term.aimed::after { color: inherit; }
+::highlight(aim) { background-color: var(--term); color: var(--bg); }
 ::highlight(pair) { background-color: var(--pair); }
 ::highlight(word) { color: var(--term); }
 .skipnote { margin-top: 2em !important; padding-top: 10px; border-top: 1px solid var(--line); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
@@ -107,29 +109,14 @@ pre { background: var(--side); border-radius: 6px; padding: 14px; overflow-x: au
 @keyframes wait { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .waiting { animation: none; } }
 
-#panel { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--side); border-left: 1px solid var(--line); overflow-wrap: break-word; }
-#panel[hidden] { display: none; }
-.about { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 18px; }
-.about strong { flex: 1; min-width: 90px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.about button { padding: 3px 10px; font-size: 14px; }
-.about small:empty { display: none; }
-.about small { width: 100%; }
-#slot { flex: 1; min-height: 0; margin-left: 4px; }
 .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .send { display: flex; gap: 8px; align-items: end; margin-top: 10px; }
 .send textarea { flex: 1; min-width: 0; }
-.grip { position: absolute; z-index: 2; top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; touch-action: none; }
-.grip:hover, .grip:active, .grip:focus-visible { background: var(--accent); opacity: .6; outline: 0; }
 .item { padding: 10px 0; border-top: 1px solid var(--line); }
 .item small { display: block; }
 .q { margin: 20px 0 10px; padding: 8px 12px; border-radius: 8px; background: var(--mark); font-weight: 600; }
 .a p, .a ul, .a ol { margin: 0 0 .7em; }
 .a ul, .a ol { padding-left: 20px; }
-@media (max-width: 900px) {
-  .cols { position: relative; }
-  .cols.with-panel { grid-template-columns: minmax(0, 1fr); }
-  #panel { position: absolute; z-index: 3; inset: 0 0 0 auto; width: min(var(--panel, 460px), calc(100% - 48px)); box-shadow: -8px 0 24px #0005; }
-}
 
 .toolbar { position: fixed; inset: 0; overflow: hidden; background: var(--side); }
 #tabs { height: 38px; display: flex; align-items: end; padding: 0 8px; gap: 4px; }
@@ -240,13 +227,13 @@ dialog.small { width: min(420px, 92vw); }
   :root { color-scheme: light; }
   .reader { display: block; height: auto; background: #fff; }
   .term.first:not(.told)::after { content: " (" attr(data-orig) ")"; }
-  #progress, .skipnote, #tip, #ribbon, #dots, #card, .bar, .menu, .start, #panel, #error { display: none !important; }
+  #progress, .skipnote, #tip, #ribbon, #dots, #card, .bar, .menu, .start, #error { display: none !important; }
   .cols { display: block; }
   #text { overflow: visible; padding: 0; font-size: 11.5pt; }
   #text pre { white-space: pre-wrap; }
   #text img, #text pre, #text table { break-inside: avoid; }
   #text h1, #text h2, #text h3 { break-after: avoid; }
-  [data-b].noted, [data-b].active { box-shadow: none; background: none; }
+  [data-b].noted, [data-b].aimed { box-shadow: none; background: none; }
 }
 
 #go { height: 44px; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 12px; background: var(--mark); border-bottom: 1px solid var(--line); }
@@ -304,6 +291,10 @@ dialog.small { width: min(420px, 92vw); }
 #dots [aria-pressed="true"] { font-weight: 600; }
 #dots button:not(:last-child)::before { content: ""; position: absolute; left: 8px; top: calc(50% + 7px); bottom: calc(-50% + 7px); width: 2px; background: var(--line); }
 #dots i { flex: none; width: 14px; height: 14px; border: 2px solid var(--accent); border-radius: 50%; background: var(--bg); }
+#dots > strong { display: block; margin-bottom: 2px; overflow: hidden; color: var(--dim); font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
+#dots > .word { color: var(--term); }
+#dots.flat { align-items: center; }
+#dots.flat > strong { max-width: 180px; margin: 0; }
 #dots .ready i { background: var(--accent); }
 #dots .busy i { animation: wait 1s ease-in-out infinite; }
 #dots :is(.google, .rule) i { width: 10px; height: 10px; margin: 0 2px; border-color: var(--dim); background: var(--dim); opacity: .6; }
@@ -326,3 +317,8 @@ dialog.small { width: min(420px, 92vw); }
 .rule small { width: 100%; }
 .items { max-height: 60vh; margin-top: 12px; overflow-y: auto; }
 .bar:has(#address:not([hidden])) #site { display: none; }
+#card.google { display: flex; flex-direction: column; padding: 6px 6px 6px; overflow: hidden; }
+#card.google[hidden] { display: none; }
+#card.google .head { padding: 2px 14px 4px; }
+#card .head small { flex: none; }
+#slot { flex: 1; min-height: 0; }

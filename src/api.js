@@ -148,10 +148,10 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
     'POST history/forget': (_, { url }) => { library.forget(url); return json(true); },
     'GET pick': () => { const item = browser.itemOf(); return json({ item, groups: library.groups, checked: item?.ref ? library.groupsOf(item.ref) : [] }); },
     'POST side': (_, { term }) => { browser.explain(String(term)); return json(true); },
-    'GET side': () => json({ term: browser.side?.term || '', article: browser.side?.tab.article || '' }),
+    'POST side/left': (_, { article: id }) => { if (browser.side?.tab.article === id) browser.closeSide(true); return json(true); },
     'POST side/keep': async () => { await browser.keepSelection(); return json(true); },
     'POST side/tab': () => { const url = browser.side.view.webContents.getURL(); browser.closeSide(); browser.openURL(url); return json(true); },
-    'POST side/close': () => { browser.closeSide(); return json(true); },
+    'POST side/close': () => { browser.closeSide(true); return json(true); },
     'PUT side/place': (_, { article: id, rect }) => { browser.placeSide(id, rect); return json(true); },
     'GET bar': () => json(browser.barOf()),
     'POST bar': (_, { action, value }) => {

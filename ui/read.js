@@ -73,7 +73,7 @@ function marks() {
   const counts = new Set(art.notes.map((n) => n.block));
   for (const h of $('text').querySelectorAll('[data-b]')) {
     h.classList.toggle('noted', counts.has(+h.dataset.b));
-    h.classList.toggle('active', !!at && !!kind && +h.dataset.b === at.block);
+    h.classList.toggle('aimed', !!at && !at.quote && +h.dataset.b === at.block);
   }
 }
 
@@ -197,8 +197,7 @@ async function load() {
   document.title = $('text').querySelector('h1')?.querySelector('.dst')?.textContent || art.title;
   $('title').textContent = document.title;
   if (first) {
-    const side = await api('GET', '/api/side'); // after a reload Google's answer is still there
-    if (side.article === id) { google = { term: side.term, quote: side.term }; panel(); showPanel(true); }
+    api('POST', '/api/side/left', { article: id }).catch(() => {}); // Google's page from before a reload
     startAtOnce();
   }
   if (art.running) setTimeout(() => load().catch((e) => showError(e.message)), 1000);
@@ -246,27 +245,12 @@ async function translate(blocks) {
   try { await api('POST', path + '/translate', { blocks }); await load(); } catch (e) { showError(e.message); }
 }
 
-// The panel on the right shows Google's answer about a term. In a narrow window it lies over the text.
-const narrow = matchMedia('(max-width: 900px)');
-let open = false;
-let google = null; // the term Google is explaining: {term, quote}, quote is how it is written in the text
-const keep = (key, value) => { try { localStorage.setItem(key, value); } catch { /* not remembered, no harm done */ } };
-const recall = (key) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
-
-function showPanel(on) {
-  if (on !== open) steady(() => { open = on; document.querySelector('.cols').classList.toggle('with-panel', on); $('panel').hidden = !on; });
-  card.side = '';
-  arrange();
-  place();
-}
-$('panel').hidden = true;
-
-// Google's page is a separate view that the program puts over the empty place in the panel,
+// Google's page is a separate view that the program puts over the empty place in the card,
 // so it has to know where that place is. Only the latest position matters.
 let placed = '', placing = false;
 async function place() {
   const slot = $('slot');
-  const r = open && slot && !choosing && !document.querySelector('dialog[open], :popover-open') ? slot.getBoundingClientRect() : null;
+  const r = google && slot && !choosing && !document.querySelector('dialog[open], :popover-open') ? slot.getBoundingClientRect() : null;
   const now = JSON.stringify({ article: id, rect: r && { x: r.x, y: r.y, width: r.width, height: r.height }, scale: devicePixelRatio });
   if (now === placed) return;
   placed = now;
@@ -275,59 +259,32 @@ async function place() {
   for (let sent = ''; sent !== placed;) { sent = placed; await api('PUT', '/api/side/place', JSON.parse(sent)).catch(() => {}); }
   placing = false;
 }
-const watch = new ResizeObserver(place);
-addEventListener('resize', place);
 document.addEventListener('toggle', place, true); // our dialogs and menus must not be under Google's page
 
-async function askGoogle(term, quote) {
-  try { await api('POST', '/api/side', { term }); } catch (e) { showError(e.message); return; }
-  google = { term, quote };
-  panel();
-  showPanel(true);
+let google = ''; // the term whose Google page is open
+async function askGoogle(term) {
+  google = term;
+  try { await api('POST', '/api/side', { term }); placed = ''; place(); } catch (e) { showError(e.message); }
+}
+function closeGoogle() {
+  if (!google) return;
+  google = '';
+  api('POST', '/api/side/close').catch((e) => showError(e.message));
 }
 // Google's page was closed or taken by another article.
-document.addEventListener('side', () => { google = null; if (art) showPanel(false); });
+document.addEventListener('side', () => { if (!google) return; google = ''; release(); });
 
-function panel() {
+function googleParts(head) {
   const note = el('small', { role: 'status' });
-  const save = el('button', { textContent: t('side.keep'), title: t('side.keepHint') });
+  const save = el('button', { type: 'button', className: 'quiet', textContent: t('side.keep'), title: t('side.keepHint') });
   save.onclick = async () => {
     note.className = '';
     try { await api('POST', '/api/side/keep'); note.textContent = t('side.kept'); } catch (e) { note.className = 'error'; note.textContent = e.message; }
   };
-  const out = el('button', { textContent: t('side.tab') });
-  out.onclick = () => api('POST', '/api/side/tab').catch((e) => showError(e.message));
-  const close = el('button', { className: 'quiet', title: t('common.close'), ariaLabel: t('common.close') }, icon('m4 4 8 8m0-8-8 8'));
-  close.onclick = () => api('POST', '/api/side/close').catch((e) => showError(e.message));
-  $('panel').replaceChildren(grip, el('div', { className: 'about' }, el('strong', { textContent: google.term, title: google.term }), save, out, close, note), el('div', { id: 'slot' }));
-  watch.disconnect();
-  watch.observe($('slot'));
+  const out = quiet(t('side.tab'), () => api('POST', '/api/side/tab').catch((e) => showError(e.message)));
+  head.lastChild.before(note, save, out);
+  return [head, el('div', { id: 'slot' })];
 }
-
-// The edge of the panel can be dragged. A double click restores the usual width.
-const grip = el('div', { className: 'grip', tabIndex: 0, role: 'separator', title: t('panel.resize'), ariaLabel: t('panel.resize') });
-const setWidth = (px) => { if (px) document.documentElement.style.setProperty('--panel', px + 'px'); else document.documentElement.style.removeProperty('--panel'); };
-function resize(px) {
-  const v = px && Math.round(Math.max(Math.min(px, innerWidth - (narrow.matches ? 48 : 320)), 300));
-  setWidth(v);
-  keep('panelWidth', v || '');
-  place();
-}
-setWidth(+recall('panelWidth'));
-const panelSize = () => $('panel').getBoundingClientRect().width;
-grip.onpointerdown = (e) => {
-  if (e.button !== 0) return;
-  e.preventDefault();
-  grip.setPointerCapture(e.pointerId);
-  const size = panelSize(), from = e.clientX;
-  grip.onpointermove = (m) => steady(() => resize(size + from - m.clientX));
-};
-grip.onlostpointercapture = () => { grip.onpointermove = null; };
-grip.ondblclick = () => steady(() => resize(null));
-grip.onkeydown = (e) => {
-  const by = { ArrowLeft: 20, ArrowRight: -20 }[e.key];
-  if (by) { e.preventDefault(); steady(() => resize(panelSize() + by)); }
-};
 
 const plain = (html) => new DOMParser().parseFromString(html, 'text/html').body.textContent;
 
@@ -483,14 +440,14 @@ let linked = null;
 function unlink() { linked = null; CSS.highlights.delete('pair'); ribbon.style.display = 'none'; }
 
 function link(e) {
-  const side = document.body.classList.contains('both') && !e.buttons && e.target.closest?.('.dst, .src:not(.only)');
+  const side = document.body.classList.contains('both') && !e.buttons && !at?.quote && !kind && e.target.closest?.('.dst, .src:not(.only)');
   const h = side && side.closest('[data-b]'), dst = h && h.querySelector(':scope > .dst'), src = h && h.querySelector(':scope > .src');
   const caret = dst && src && document.caretPositionFromPoint(e.clientX, e.clientY);
   if (!caret || !side.contains(caret.offsetNode)) return unlink();
-  let at = caret.offset;
-  for (const n of textNodes(side)) { if (n === caret.offsetNode) break; at += n.length; }
+  let pos = caret.offset;
+  for (const n of textNodes(side)) { if (n === caret.offsetNode) break; pos += n.length; }
   const list = pairsOf(dst, src), key = side === dst ? 'dst' : 'src';
-  const p = list.find((x) => at <= x[key][1]) || list.at(-1);
+  const p = list.find((x) => pos <= x[key][1]) || list.at(-1);
   if (!p) return unlink();
   if (p === linked) return;
   linked = p;
@@ -521,7 +478,7 @@ const tip = el('div', { id: 'tip', hidden: true, role: 'tooltip' });
 document.body.append(tip);
 function showTip(e) {
   const x = e.target.closest?.('.term.foreign');
-  tip.hidden = !x || !!explained(termKey(x.dataset.term)) || getComputedStyle(x, '::after').content.includes('(');
+  tip.hidden = !x || !!kind || document.body.classList.contains('both') || !!explained(termKey(x.dataset.term)) || getComputedStyle(x, '::after').content.includes('(');
   if (tip.hidden) return;
   tip.textContent = x.dataset.orig;
   tip.lang = 'en';
@@ -532,6 +489,11 @@ function showTip(e) {
 for (const name of ['mouseover', 'focusin']) $('text').addEventListener(name, showTip);
 for (const name of ['mouseleave', 'focusout', 'scroll']) $('text').addEventListener(name, () => { tip.hidden = true; });
 
+function wordRanges(src, term, text = src.textContent) {
+  const word = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return [...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${word}(?:s|es)?(?![\\p{L}\\p{N}])`, 'giu'))].map((m) => rangeOf(src, m.index, m.index + m[0].length));
+}
+
 // linkTerms colours in the original the same terms that are marked in the translation.
 function linkTerms() {
   CSS.highlights.delete('word');
@@ -540,8 +502,7 @@ function linkTerms() {
   for (const src of $('text').querySelectorAll('.src:not(.only)')) {
     const text = src.textContent;
     for (const term of new Set([...src.nextElementSibling.querySelectorAll('.term')].map((x) => x.dataset.term))) {
-      const word = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      for (const m of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${word}(?:s|es)?(?![\\p{L}\\p{N}])`, 'giu'))) all.add(rangeOf(src, m.index, m.index + m[0].length));
+      for (const r of wordRanges(src, term, text)) all.add(r);
     }
   }
   CSS.highlights.set('word', all);
