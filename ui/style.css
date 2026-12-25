@@ -287,7 +287,8 @@ dialog.small { width: min(420px, 92vw); }
 .views button { padding: 4px 12px; border-radius: 0; margin-left: -1px; }
 .views button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
 .views button:last-child { border-radius: 0 6px 6px 0; }
-.views button[aria-pressed="true"] { background: var(--mark); border-color: var(--accent); position: relative; }
+#beside { padding: 4px 12px; }
+#beside[aria-pressed="true"], .views button[aria-pressed="true"] { background: var(--mark); border-color: var(--accent); position: relative; }
 
 .picker { display: block; }
 .picker input { margin-top: 6px; }

@@ -156,6 +156,7 @@ function status() {
   progress(done, text.length, fresh);
   document.body.classList.toggle('fresh', fresh);
   $('views').hidden = fresh;
+  besideButton();
   document.querySelector('.bar').hidden = fresh;
   $('start').hidden = art.running || !(fresh || choosing);
   $('start').classList.toggle('drop', !fresh); // for a translated article this is a menu under the button
@@ -207,7 +208,7 @@ const explained = (key) => art.terms[key] || (base[key]?.text ? { ...base[key], 
 function paintTerms() {
   const seen = new Set();
   const letters = (s) => termKey(s).replace(/[^\p{L}\p{N}]/gu, ''); // "multitenant" is the same as "multi-tenant"
-  document.body.classList.toggle('beside', settings.beside);
+  besideButton();
   for (const x of $('text').querySelectorAll('.dst .term')) {
     const orig = x.dataset.term.replace(/\s*\([^()]*\)\s*$/, '') || x.dataset.term; // without its own abbreviation in brackets
     const key = termKey(orig), same = letters(x.textContent).includes(letters(orig).replace(/s$/, ''));
@@ -710,9 +711,23 @@ function setView(view) {
     document.body.classList.toggle('orig-only', view === 'original');
   });
   for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.view === view);
+  besideButton();
   unlink();
   linkTerms();
 }
+
+// The originals of terms in brackets make sense only in the translation: side by side they are in view.
+function besideButton() {
+  const { classList } = document.body;
+  $('beside').hidden = $('views').hidden || classList.contains('both') || classList.contains('orig-only');
+  $('beside').setAttribute('aria-pressed', settings.beside);
+  classList.toggle('beside', settings.beside);
+}
+$('beside').onclick = () => {
+  settings.beside = !settings.beside;
+  steady(besideButton);
+  api('PUT', '/api/settings', { beside: settings.beside }).catch((e) => showError(e.message));
+};
 
 function steady(change) {
   const box = $('text'), edge = box.getBoundingClientRect().top;
