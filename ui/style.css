@@ -288,7 +288,6 @@ dialog.small { width: min(420px, 92vw); }
 #dots { width: 146px; }
 #dots button { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 2px 0 2px 2px; border: 0; background: none; text-align: left; line-height: 1.2; }
 #dots button:hover:not(:disabled), #dots [aria-pressed="true"] { color: var(--accent); }
-#dots [aria-pressed="true"] { font-weight: 600; }
 #dots button:not(:last-child)::before { content: ""; position: absolute; left: 8px; top: calc(50% + 7px); bottom: calc(-50% + 7px); width: 2px; background: var(--line); }
 #dots i { flex: none; width: 14px; height: 14px; border: 2px solid var(--accent); border-radius: 50%; background: var(--bg); }
 #dots > strong { display: block; margin-bottom: 2px; overflow: hidden; color: var(--dim); font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
@@ -322,3 +321,8 @@ dialog.small { width: min(420px, 92vw); }
 #card.google .head { padding: 2px 14px 4px; }
 #card .head small { flex: none; }
 #slot { flex: 1; min-height: 0; }
+/* The card has the colour of what it is about: a word like terms, a paragraph like its background. */
+#card { border-top: 3px solid var(--term); }
+#card.whole { border-top-color: var(--accent); }
+#card.whole .head strong { color: var(--accent); }
+#dots > strong:not(.word) { color: var(--accent); }

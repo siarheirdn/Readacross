@@ -15,6 +15,8 @@ const card = el('section', { id: 'card', hidden: true, tabIndex: -1, role: 'dial
 const QUESTIONS = { explain: 'simple', example: 'example', code: 'code', codeRisks: 'codeRisks' };
 const NAMES = { explain: 'card.explain', example: 'quick.example', code: 'quick.code', codeRisks: 'quick.codeRisks', ask: 'card.ask', google: 'card.google', rule: 'card.rule', redo: 'read.again' };
 const FROM_GOOGLE = 340; // the least height at which Google's page is readable
+// A word and a paragraph can both have an explanation, so the point says which one it opens.
+const nameOf = (p, k) => t(k !== 'explain' ? NAMES[k] : isTerm(p, k) ? 'card.explainWord' : p.quote ? 'card.explain' : 'card.explainParagraph');
 const HINTS = { ask: 'card.askHint', google: 'card.googleHint', rule: 'rule.title', redo: 'card.costs' };
 const isShort = (p) => !!p?.quote && p.quote.length <= 80 && art.blocks[p.block].kind !== 'code';
 const isTerm = (p, k) => k === 'explain' && isShort(p); // goes to the dictionary, the rest are conversations
@@ -43,7 +45,7 @@ function drawDots() {
   const name = el('strong', { className: at.quote ? 'word' : '', textContent: at.quote ? wordOf(at) : t(art.blocks[at.block].kind === 'code' ? 'card.code' : 'card.whole') });
   dots.replaceChildren(name, ...pointsOf(at).map((k) => {
     const ready = isReady(at, k), busy = jobs.get(jobKey(at, k));
-    const b = el('button', { type: 'button', className: [k, ready && 'ready', busy && !busy.error && 'busy'].filter(Boolean).join(' '), title: t(HINTS[k] || (ready ? 'card.ready' : 'card.costs')) }, el('i'), t(NAMES[k]));
+    const b = el('button', { type: 'button', className: [k, ready && 'ready', busy && !busy.error && 'busy'].filter(Boolean).join(' '), title: t(HINTS[k] || (ready ? 'card.ready' : 'card.costs')) }, el('i'), nameOf(at, k));
     b.setAttribute('aria-pressed', kind === k);
     b.disabled = k === 'redo' && art.running;
     b.onclick = () => pick(k);
@@ -66,6 +68,7 @@ function draw() {
     const home = kind === 'google' ? document.querySelector('.cols') : $('text');
     if (card.parentElement !== home) home.append(card);
     card.classList.toggle('google', kind === 'google');
+    card.classList.toggle('whole', !at.quote);
     card.setAttribute('aria-label', at.quote || t('card.paragraph'));
     card.replaceChildren(...cardParts());
     at.word?.setAttribute('aria-expanded', 'true');
@@ -80,7 +83,7 @@ function cardParts() {
   const p = at, k = kind, job = jobs.get(jobKey(p, k));
   const head = el('div', { className: 'head' });
   if (trail.length) head.append(quiet('‹ ' + (trail.at(-1).at.quote || t('card.paragraph')), () => { ({ at, kind } = trail.pop()); draw(); }));
-  head.append(el('strong', { className: 'clamp', textContent: p.quote || t('card.paragraph') }), quiet(t('common.close'), () => { const { word } = at; release(); word?.focus(); }));
+  head.append(el('strong', { className: 'clamp', textContent: titleOf(p) }), quiet(t('common.close'), () => { const { word } = at; release(); word?.focus(); }));
   if (k === 'google') return googleParts(head);
   if (k === 'rule') return [head, ruleForm(p.block, p.quote)];
 
@@ -262,6 +265,7 @@ addEventListener('resize', () => { card.side = ''; arrange(); });
 
 // What the points are about is seen in the text: a filled word (and the same word in the original),
 // a selected passage, or the whole paragraph.
+const titleOf = (p) => { const w = wordOf(p); return !p.quote ? t('card.paragraph') : termKey(w) === termKey(p.quote) ? w : `${w} (${p.quote})`; };
 const wordOf = (p) => (p.word?.isConnected ? p.word.textContent.trim() : p.quote);
 function showAim() {
   for (const x of $('text').querySelectorAll('.aimed')) x.classList.remove('aimed');
@@ -280,21 +284,24 @@ function showAim() {
 }
 
 // ---- the pointer. A short pause before anything changes, so that a passing pointer opens nothing.
-let timer = 0, last = null;
+let timer = 0, last = null, under = null;
 const yIn = (e) => e.clientY - $('text').getBoundingClientRect().top + $('text').scrollTop - 10;
 $('text').addEventListener('mousemove', (e) => {
+  under = e.target;
   if (e.buttons || held || !art) return;
   const h = e.target.closest('[data-b]'), word = h && e.target.closest('.term'), over = word || h;
   if (over === last) { if (at && h && !at.quote && !kind && +h.dataset.b === at.block) follow(e); return; }
   last = over;
   clearTimeout(timer);
-  if (!h || !getSelection().isCollapsed || (at && +h.dataset.b === at.block && (!word || at.word === word))) return;
+  const same = !!at && !!h && +h.dataset.b === at.block;
+  if (!h || !getSelection().isCollapsed || (same && (word ? at.word === word : !at.quote))) return;
   const y = yIn(e);
+  // From a word back to its paragraph: only after a stop on the text, because the way to the points lies over it too.
   timer = setTimeout(() => {
-    if (held || !h.isConnected) return;
+    if (held || !h.isConnected || (same && !word && !under?.closest('.src, .dst'))) return;
     if (word) aim({ block: +h.dataset.b, quote: word.dataset.term, word }, explained(termKey(word.dataset.term)) ? 'explain' : '');
     else aim(hasRoom(h) ? { block: +h.dataset.b, quote: '', y } : null);
-  }, word ? 320 : 180);
+  }, word ? 320 : same ? 600 : 180);
 });
 // In a long paragraph the points come down to the line being read.
 function follow(e) {
