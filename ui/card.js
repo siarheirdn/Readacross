@@ -2,6 +2,7 @@
 // Points beside the text and the card with an answer. Point at a paragraph or a term and the
 // points show what can be asked about it: a filled one already has an answer, an empty one
 // sends a request to the model. The answer opens in a card as wide as the whole text.
+let art = null; // the open article. It is declared here because the pointer may move before read.js is ready
 let at = null; // what the points are about: {block, quote, word, range, y, parent}
 let kind = ''; // which point is open in the card
 let held = false; // the card was opened or touched on purpose, so it does not follow the pointer

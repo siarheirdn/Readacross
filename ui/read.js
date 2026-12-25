@@ -1,7 +1,6 @@
 'use strict';
 const id = new URLSearchParams(location.search).get('id');
 const path = '/api/articles/' + encodeURIComponent(id);
-let art = null;
 let base = {}; // the shared dictionary
 let settings = null;
 let choosing = false; // the language menu for a new translation is open
@@ -84,6 +83,7 @@ function marks() {
   for (const h of $('text').querySelectorAll('[data-b]')) {
     h.classList.toggle('noted', counts.has(+h.dataset.b));
     h.classList.toggle('aimed', !!at && !at.quote && +h.dataset.b === at.block);
+    h.classList.toggle('open', !!kind && h.classList.contains('aimed'));
   }
 }
 
@@ -439,13 +439,8 @@ function pairsOf(dst, src) {
   return pairs.get(dst);
 }
 
-const ribbon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-ribbon.id = 'ribbon';
-ribbon.append(document.createElementNS('http://www.w3.org/2000/svg', 'path'));
-document.body.append(ribbon);
-
 let linked = null;
-function unlink() { linked = null; CSS.highlights.delete('pair'); ribbon.style.display = 'none'; }
+function unlink() { linked = null; CSS.highlights.delete('pair'); }
 
 function link(e) {
   const side = document.body.classList.contains('both') && !e.buttons && !at?.quote && !kind && e.target.closest?.('.dst, .src:not(.only)');
@@ -461,19 +456,6 @@ function link(e) {
   linked = p;
   const a = rangeOf(dst, ...p.dst), b = rangeOf(src, ...p.src);
   CSS.highlights.set('pair', new Highlight(a, b));
-  drawRibbon(dst, a, src, b);
-}
-
-// The ribbon between the columns, from a sentence to its pair.
-function drawRibbon(dst, a, src, b) {
-  let l = [dst.getBoundingClientRect(), a.getBoundingClientRect()], r = [src.getBoundingClientRect(), b.getBoundingClientRect()];
-  if (l[0].left > r[0].left) [l, r] = [r, l];
-  const gap = r[0].left - l[0].right;
-  ribbon.style.display = gap > 8 ? 'block' : 'none'; // in a single column there is nothing to connect
-  if (gap <= 8) return;
-  const box = $('text').getBoundingClientRect(), y = (v) => v - box.top, m = gap / 2;
-  Object.assign(ribbon.style, { left: l[0].right + 'px', top: box.top + 'px', width: gap + 'px', height: box.height + 'px' });
-  ribbon.firstChild.setAttribute('d', `M0 ${y(l[1].top)}C${m} ${y(l[1].top)} ${m} ${y(r[1].top)} ${gap} ${y(r[1].top)}V${y(r[1].bottom)}C${m} ${y(r[1].bottom)} ${m} ${y(l[1].bottom)} 0 ${y(l[1].bottom)}Z`);
 }
 
 $('text').addEventListener('mousemove', link);
