@@ -143,3 +143,5 @@ The program used to be called Conclusion AI. On the first start its data is copi
 ## Who made it
 
 A personal project, developed with the help of Claude. Not affiliated with Anthropic, OpenAI or Google.
+
+Released under the [MIT license](LICENSE).
