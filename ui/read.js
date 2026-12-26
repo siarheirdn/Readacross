@@ -81,10 +81,11 @@ function markSource(root, dst) {
 }
 
 function marks() {
-  const counts = new Set(art.notes.map((n) => n.block));
+  const counts = new Set(art.notes.filter((n) => n.image === undefined).map((n) => n.block)), drawn = new Set(art.notes.map((n) => n.image));
+  pictures().forEach((x, i) => x.classList.toggle('noted', drawn.has(i)));
   for (const h of $('text').querySelectorAll('[data-b]')) {
     h.classList.toggle('noted', counts.has(+h.dataset.b));
-    h.classList.toggle('aimed', !!at && !at.quote && +h.dataset.b === at.block);
+    h.classList.toggle('aimed', !!at && !at.quote && !isPicture(at) && +h.dataset.b === at.block);
     h.classList.toggle('open', !!kind && h.classList.contains('aimed'));
   }
 }

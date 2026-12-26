@@ -458,27 +458,74 @@ class Browser {
     });
   }
 
+  // The menu speaks only about what is under the pointer: a word, a selection, a paragraph, a picture
+  // or a link. Actions with the whole page appear only where there is nothing else.
   contextMenu(wc, tab, side) {
-    wc.on('context-menu', (_, p) => {
-      const items = [], line = { type: 'separator' };
-      if (isWeb(p.linkURL)) {
-        items.push({ label: t('menu.openLink'), click: () => this.openURL(p.linkURL, { background: true }) },
-          { label: t('menu.translateLink'), click: () => { const x = this.openURL(p.linkURL); if (x) { x.prepare = 'replace'; this.state(); } } },
-          { label: t('menu.bookmarkLink'), click: () => { this.library.addBookmark(p.linkURL, p.linkText); this.state(); } },
-          { label: t('menu.copyLink'), click: () => clipboard.writeText(p.linkURL) }, line);
-      }
-      if (p.isEditable) items.push({ role: 'cut', label: t('menu.cut') });
-      if (p.isEditable || p.selectionText) items.push({ role: 'copy', label: t('menu.copy') });
-      if (p.isEditable) items.push({ role: 'paste', label: t('menu.paste') });
-      items.push({ role: 'selectAll', label: t('menu.selectAll') });
-      if (side && p.selectionText.trim()) items.push(line, { label: t('side.keep'), click: () => this.keepSelection().catch((e) => this.warn(e.message)) });
-      if (tab && this.itemOf(tab)) {
-        items.push(line);
-        if (tab.kind === 'web') items.push({ label: t(p.selectionText.trim().length > 200 ? 'menu.translateSelection' : 'menu.translatePage'), click: () => this.grab(tab) });
-        items.push({ label: t('menu.groups'), click: () => this.pickGroups() }, { label: t('menu.save'), click: () => this.save() }, { label: t('menu.print'), click: () => this.print() });
-      }
-      Menu.buildFromTemplate(items).popup({ window: this.win });
+    wc.on('context-menu', async (_, p) => {
+      const own = tab?.kind === 'article' ? await wc.executeJavaScript('typeof pageMenu === "function" ? pageMenu() : null').catch(() => null) : null;
+      if (wc.isDestroyed()) return;
+      const groups = this.menuGroups(wc, tab, side, p, own).filter((g) => g.length);
+      if (!groups.length) return;
+      Menu.buildFromTemplate(groups.flatMap((g, i) => (i ? [{ type: 'separator' }, ...g] : g))).popup({
+        window: this.win, callback: () => { if (own && !wc.isDestroyed()) wc.executeJavaScript('menuClosed()').catch(() => {}); },
+      });
     });
+  }
+
+  menuGroups(wc, tab, side, p, own) {
+    const say = (key, click) => ({ label: t(key), click });
+    const title = (text) => [{ label: text.length > 60 ? text.slice(0, 57).trim() + '\u2026' : text, enabled: false }];
+    const chosen = p.selectionText.trim(), src = own?.picture || (p.mediaType === 'image' && /^(https?|data:image)/.test(p.srcURL) ? p.srcURL : '');
+    const link = !isWeb(p.linkURL) ? [] : [
+      say('menu.openLink', () => this.openURL(p.linkURL, { background: true })),
+      say('menu.translateLink', () => { const x = this.openURL(p.linkURL); if (x) { x.prepare = 'replace'; this.state(); } }),
+      say('menu.bookmarkLink', () => { this.library.addBookmark(p.linkURL, p.linkText); this.state(); }),
+      say('menu.copyLink', () => clipboard.writeText(p.linkURL)),
+    ];
+    if (p.isEditable) return [['cut', 'copy', 'paste', 'selectAll'].map((role) => ({ role, label: t('menu.' + role) }))];
+    if (own || src) {
+      const pick = (k) => { wc.focus(); wc.executeJavaScript(`pickFromMenu(${JSON.stringify(k)})`).catch(() => {}); };
+      return [
+        title(own?.title || t('card.picture')),
+        (own?.items || []).map(([k, label]) => ({ label, click: () => pick(k) })),
+        src ? [say('menu.savePicture', () => this.savePicture(src)), say('menu.copyPicture', () => wc.copyImageAt(p.x, p.y))]
+          : [own.copy ? say('menu.copy', () => clipboard.writeText(own.copy)) : { role: 'copy', label: t('menu.copy') }],
+        link,
+      ];
+    }
+    const copy = chosen ? [{ role: 'copy', label: t('menu.copy') }] : [];
+    if (side && chosen) copy.push(say('side.keep', () => this.keepSelection().catch((e) => this.warn(e.message))));
+    if (tab?.kind === 'web' && chosen.length > 200) copy.push(say('menu.translateSelection', () => this.grab(tab)));
+    if (link.length || chosen) return [link, copy];
+    if (!tab || !this.itemOf(tab)) return [];
+    return [
+      title(t(tab.kind === 'article' ? 'menu.wholeArticle' : 'menu.wholePage')),
+      tab.kind === 'web' ? [say('menu.translatePage', () => this.grab(tab))] : [],
+      [say('menu.groups', () => this.pickGroups()), say('menu.save', () => this.save()), say('menu.print', () => this.print()), { role: 'selectAll', label: t('menu.selectAll') }],
+    ];
+  }
+
+  // picture downloads an image. A site may answer with a page instead, so the type is checked.
+  async picture(src) {
+    if (!/^(https?:|data:image\/)/.test(src)) throw new Error(t('error.picture'));
+    const r = await this.web.fetch(src, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    const type = (r?.headers.get('content-type') || '').split(';')[0].trim();
+    if (!r?.ok || !type.startsWith('image/')) throw new Error(t('error.picture'));
+    const data = Buffer.from(await r.arrayBuffer());
+    if (data.length > 25 << 20) throw new Error(t('error.picture'));
+    return { type, data, url: `data:${type};base64,${data.toString('base64')}` };
+  }
+
+  async savePicture(src) {
+    try {
+      const { type, data } = await this.picture(src);
+      const ext = { 'image/jpeg': 'jpg', 'image/svg+xml': 'svg', 'image/x-icon': 'ico' }[type] || type.slice(6).replace(/\W.*/, '');
+      let name = '';
+      try { if (isWeb(src)) name = decodeURIComponent(path.posix.basename(new URL(src).pathname)); } catch { /* a broken address, use the common name */ }
+      name = name.replace(/\.\w{2,5}$/, '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().slice(0, 80) || 'picture';
+      const { filePath } = await dialog.showSaveDialog(this.win, { title: t('menu.savePicture'), defaultPath: `${name}.${ext}`, filters: [{ name: t('card.picture'), extensions: [ext] }] });
+      if (filePath) await fs.writeFile(filePath, data);
+    } catch (e) { this.warn(t('dialog.cantSave'), e.message); }
   }
 
   zoom(d) { const w = this.wc; w?.setZoomLevel(d ? Math.max(-3, Math.min(5, w.getZoomLevel() + d)) : 0); this.layout(); }

@@ -97,11 +97,14 @@ const claude = {
   // to sign in. They are passed on only if the user has chosen to pay by key.
   paid: /^(ANTHROPIC_.*|CLAUDE_CODE_USE_.*)$/i,
   keys: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'],
-  async args({ model, system, search, effort = 'low' }) {
+  // A picture can only be passed inside a message in JSON.
+  input: (prompt, image) => (image ? JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: image.type, data: image.data } }, { type: 'text', text: prompt }] } }) + '\n' : prompt),
+  async args({ model, system, search, image, effort = 'low' }) {
     const a = ['-p', '--model', model, '--system-prompt-file', system,
       '--tools', search ? 'WebSearch' : '', '--strict-mcp-config', '--disable-slash-commands', '--no-chrome',
       '--safe-mode', '--no-session-persistence', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
     if (search) a.push('--allowedTools', 'WebSearch');
+    if (image) a.push('--input-format', 'stream-json');
     if (!model.includes('haiku')) a.push('--effort', effort);
     return a;
   },
@@ -162,14 +165,15 @@ const codex = {
   plan: codexPlan,
   paid: /^(OPENAI_.*|CODEX_API_KEY)$/i,
   keys: ['CODEX_API_KEY'],
-  async args({ model, system, search, bin, dir, effort = 'low' }) {
+  input: (prompt) => prompt,
+  async args({ model, system, search, image, bin, dir, effort = 'low' }) {
     // Codex treats an unknown switch as an error, so ask which ones it knows.
     if (!codexKnown.has(bin)) codexKnown.set(bin, new Set((await capture(bin, ['features', 'list'])).out.split('\n').map((l) => l.split(/\s/)[0])));
     const off = CODEX_OFF.filter((f) => codexKnown.get(bin).has(f)).flatMap((f) => ['--disable', f]);
     return ['exec', '--json', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check',
       '--sandbox', 'read-only', '-C', dir, '--web-search', search ? 'live' : 'disabled', '--no-subagents', ...off,
       '-c', `model_instructions_file=${JSON.stringify(system)}`, '-c', 'approval_policy="never"',
-      '--effort', effort, ...(model ? ['--model', model] : []), '-'];
+      '--effort', effort, ...(image ? ['--image', image.file] : []), ...(model ? ['--model', model] : []), '-'];
   },
   handle(ev, ans, say) {
     if (ev.type === 'item.completed' && ev.item?.type === 'agent_message') {
@@ -321,7 +325,7 @@ class Agent {
     this.seenFile = path.join(dir, 'models.json');
     try { this.seen = JSON.parse(fs.readFileSync(this.seenFile, 'utf8')); } catch { this.seen = {}; }
     fs.mkdirSync(dir, { recursive: true });
-    for (const f of fs.readdirSync(dir)) if (/^system-.*\.txt$/.test(f)) fs.rmSync(path.join(dir, f), { force: true });
+    for (const f of fs.readdirSync(dir)) if (/^system-.*\.(txt|png|jpg)$/.test(f)) fs.rmSync(path.join(dir, f), { force: true });
   }
 
   stopAll() { for (const c of this.live) c.kill(); }
@@ -407,18 +411,23 @@ class Agent {
     try { fs.writeFileSync(this.seenFile, JSON.stringify(this.seen)); } catch { /* only a hint in the settings */ }
   }
 
-  async run({ kind, system, prompt, search = false, signal, onText, onUsage, provider: wanted, given, model: asked, billing }) {
+  // image is {type, data}, data in base64.
+  async run({ kind, system, prompt, image, search = false, signal, onText, onUsage, provider: wanted, given, model: asked, billing }) {
     signal?.throwIfAborted();
     const { provider, tool, bin } = this.current(wanted, given);
     const model = (asked ?? this.getSettings()[provider][kind]) || await (CAREFUL.includes(kind) ? tool.middle(bin) : tool.cheapest(bin));
     const sys = path.join(this.dir, `system-${crypto.randomUUID()}.txt`);
     fs.writeFileSync(sys, system, { mode: 0o600 });
+    if (image) {
+      image = { ...image, file: sys.replace(/txt$/, image.type === 'image/png' ? 'png' : 'jpg') };
+      if (tool === codex) fs.writeFileSync(image.file, Buffer.from(image.data, 'base64'), { mode: 0o600 });
+    }
     const limit = AbortSignal.timeout(10 * 60_000);
     const parser = createParser(tool.handle, onText);
     try {
       // The article comes from the internet, so there is no access to files or commands:
       // even if the page hides a command for the model, there is nothing to run it with.
-      const args = await tool.args({ model, system: sys, search, bin, dir: this.dir, effort: this.getSettings()[provider]?.effort?.[kind] });
+      const args = await tool.args({ model, system: sys, search, image, bin, dir: this.dir, effort: this.getSettings()[provider]?.effort?.[kind] });
       signal?.throwIfAborted();
       return await new Promise((resolve, reject) => {
         const child = spawn(bin, args, {
@@ -431,7 +440,7 @@ class Agent {
         child.stdout.on('data', (d) => parser.push(dec.write(d)));
         child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-3000); });
         child.stdin.on('error', () => {}); // the program may have exited early, close will tell why
-        child.stdin.end(prompt);
+        child.stdin.end(tool.input(prompt, image));
         child.on('error', (e) => {
           this.live.delete(child);
           if (signal?.aborted) reject(signal.reason);
@@ -450,6 +459,7 @@ class Agent {
       });
     } finally {
       fs.rmSync(sys, { force: true });
+      if (image) fs.rmSync(image.file, { force: true });
       if (parser.ans.usage) { this.noteUsage(parser.ans.usage); onUsage?.(parser.ans.usage); } // a stopped request has used the limit too
     }
   }

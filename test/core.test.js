@@ -438,3 +438,14 @@ test('a condensed text: dropped fragments, table cells, what the model missed, l
   store.switchLang(a, 'de');
   assert.deepEqual([a.summary, a.brief, a.blocks[1].short, a.blocks[2].short], ['S', true, '', 'Fakt']);
 });
+
+test('a picture reaches both programs, each in its own way', async () => {
+  const image = { type: 'image/png', data: 'AAAA', file: '/tmp/p.png' };
+  const flags = await TOOLS.claude.args({ model: 'sonnet', system: 's', image });
+  assert.equal(flags[flags.indexOf('--input-format') + 1], 'stream-json');
+  assert.ok(!(await TOOLS.claude.args({ model: 'sonnet', system: 's' })).includes('--input-format'));
+  const sent = JSON.parse(TOOLS.claude.input('Q', image));
+  assert.deepEqual(sent.message.content, [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }, { type: 'text', text: 'Q' }]);
+  assert.equal(TOOLS.claude.input('Q'), 'Q');
+  assert.equal(TOOLS.codex.input('Q', image), 'Q');
+});

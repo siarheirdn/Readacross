@@ -334,3 +334,7 @@ dialog.small { width: min(420px, 92vw); }
 #summary .row { gap: 16px; font-size: 14px; }
 .brief:not(.orig-only) :is(.dropped, .skipnote), .brief:not(.orig-only) :is(li, ul, ol, blockquote):not(:has([data-b]:not(.dropped))):has(.dropped) { display: none; }
 @media (max-width: 820px) { .bar { flex-wrap: wrap; gap: 4px 8px; } .bar #title { flex: 1 1 60%; } }
+
+/* A picture: a frame while it is chosen, a line on the left if there is an answer about it. */
+#text img.aimed { outline: 3px solid var(--accent); outline-offset: 3px; }
+#text img.noted { box-shadow: -10px 0 0 -4px var(--accent); }

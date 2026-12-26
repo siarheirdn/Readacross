@@ -215,15 +215,22 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
         send({ summary: ans.text.trim() });
       });
     },
-    'POST articles/ask': (id, { note: noteID, block, quote = '', question }) => {
+    // The bytes of a picture from this article: the page itself may not read those of another site.
+    'POST articles/picture': async (id, { src }) => {
+      if (!article(id).skeleton.includes(`src="${String(src).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}"`)) throw new Fail(400, t('error.badRequest'));
+      return json((await browser.picture(src)).url);
+    },
+    'POST articles/ask': (id, { note: noteID, block, quote = '', image, picture, question }) => {
       const a = article(id);
       checkBlock(a, block);
+      const [, type, data] = String(picture?.data || '').match(/^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/) || [];
+      if (image !== undefined && (!Number.isInteger(image) || !data)) throw new Fail(400, t('error.badRequest'));
       const old = a.notes.find((n) => n.id === noteID);
-      const note = old || { id: newID(), block, quote, messages: [] };
+      const note = old || { id: newID(), block, quote, image, messages: [] };
       return events(async (send, signal) => {
         const ans = await agent.run({
-          kind: 'explain', signal,
-          system: T.withRules(prompts.ask(a.lang), store.dict(a.lang), T.articleText(a)), prompt: T.askPrompt(a, note, question),
+          kind: data ? 'translate' : 'explain', signal, image: data && { type, data }, // the cheap model reads diagrams poorly
+          system: T.withRules(prompts.ask(a.lang, data && 'picture'), store.dict(a.lang), T.articleText(a)), prompt: T.askPrompt(a, note, question, picture?.alt),
           onText: (text) => send({ text }),
         });
         note.messages.push({ q: question, a: ans.text });
@@ -233,9 +240,9 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
       });
     },
     // Removes some questions about one place in the text and returns the conversations that are left.
-    'POST articles/forget': (id, { block, quote = '', questions }) => {
+    'POST articles/forget': (id, { block, quote = '', image, questions }) => {
       const a = article(id);
-      for (const n of a.notes) if (n.block === block && (n.quote || '') === quote) n.messages = n.messages.filter((m) => !questions.includes(m.q));
+      for (const n of a.notes) if (n.block === block && (n.quote || '') === quote && n.image === image) n.messages = n.messages.filter((m) => !questions.includes(m.q));
       a.notes = a.notes.filter((n) => n.messages.length);
       store.save(a);
       return json(a.notes);

@@ -169,11 +169,13 @@ const editPrompt = (a, ids) => ['src', 'dst'].map((side, k) => `<${['original', 
 // the same beginning, and the model can read it from the cache.
 const withGuide = (system, a) => `${system}\n\n<guide>\nArticle: ${a.title}\n${a.url}\n\n${a.guide}\n</guide>`;
 
-function askPrompt(a, note, question) {
+function askPrompt(a, note, question, alt = '') {
+  const drawn = note.image !== undefined;
   const b = a.blocks[note.block];
   return `Article: ${a.title}\n${a.url}\n\nThe whole original:\n<<<\n`
-    + wholeText(a.blocks, 150_000, (x, i) => (i === note.block ? '[the question is about this fragment] ' : '') + visible(x))
-    + `>>>\n\nThe fragment in question:\n${visible(b)}\n`
+    + wholeText(a.blocks, 150_000, (x, i) => (i !== note.block ? '' : drawn ? '[the picture is next to this fragment] ' : '[the question is about this fragment] ') + visible(x))
+    + `>>>\n\n${drawn ? 'The picture is attached. The fragment next to it' : 'The fragment in question'}:\n${visible(b)}\n`
+    + (alt ? `\nThe description of the picture on the site: ${alt.slice(0, 1000)}\n` : '')
     + (b.dst ? `\nIts translation:\n${plainText(b.dst)}\n` : '')
     + (note.quote ? `\nSelected in it:\n${note.quote}\n` : '')
     + (note.messages.length ? `\nThe conversation so far:\n${note.messages.map((m) => `\nQuestion: ${m.q}\nAnswer: ${m.a}\n`).join('')}` : '')
