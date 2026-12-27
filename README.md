@@ -109,6 +109,7 @@ Node.js 22.12 or newer is needed.
     npm test           run the tests
     npm run dist       build for the current system
     npm run smoke      start the build and check that it opens
+    build.cmd          Windows: get the latest code, build it, put the exe in this folder
 
 - `src/prompts.js`: instructions for the model. The rules that users can edit are in `locales/`, keys `model.*`.
 - `src/agent.js`: runs Claude Code and Codex. `src/translate.js`: translates in parts. `src/api.js`: explanations and questions.
