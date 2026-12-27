@@ -179,9 +179,10 @@ function progress(done, all, fresh) {
   $('progress').hidden = fresh || (!art.running && done === all && !ran);
   const bar = $('done');
   if (art.running && !art.guide && art.job !== 'short') bar.removeAttribute('value'); else { bar.max = all; bar.value = done; }
+  bar.classList.toggle('quiet', !!art.running && !!(art.quiet || art.retry || art.stage));
   const x = art.tokens, n = (v) => Math.round(v).toLocaleString(LOCALE.lang);
   $('tokens').textContent = x?.read ? t(x.rough ? 'tokens.atLeast' : 'tokens.total', { n: n(x.read + x.wrote) }) : '';
-  $('tokens').title = x?.read ? [t('tokens.read', { n: n(x.read), cached: n(x.cached) }), t('tokens.wrote', { n: n(x.wrote) }), x.study && t('tokens.study', { n: n(x.study) })].filter(Boolean).join('\n') : '';
+  $('tokens').title = x?.read ? [t('tokens.read', { n: n(x.read), cached: n(x.cached) }), t('tokens.wrote', { n: n(x.wrote) }), x.study && t('tokens.study', { n: n(x.study) }), x.retries && t('tokens.waited', { n: x.retries, s: n(x.waited / 1000) })].filter(Boolean).join('\n') : '';
   $('spent').textContent = $('tokens').textContent && $('tokens').textContent + '. ' + $('tokens').title.replaceAll('\n', '. ');
 }
 
@@ -192,6 +193,12 @@ function status() {
   const p = { done, all: text.length };
   const fresh = !art.running && !started(); // the article is open but translation has not been started
   $('status').textContent = brief ? (art.running ? t('status.shortening', p) : done < text.length ? '' : t('status.short', savedWords())) : art.running && !art.guide ? t('status.reading') : art.running ? t(done < text.length ? 'status.translating' : 'status.fixing', p) : !fresh && done < text.length ? t('status.partial', p) : fresh ? '' : t('status.complete', p);
+  if (art.running && (art.guide || art.job)) {
+    if (art.stage === 'edit') $('status').textContent = t('status.editing');
+    const left = Math.ceil((art.retry - Date.now()) / 1000);
+    if (art.retry) $('status').textContent += '. ' + (left > 0 ? t('status.retry', { n: left, why: art.why }) : t('status.retrying', { why: art.why }));
+    else if (art.quiet && done < text.length) $('status').textContent += '. ' + t('status.quiet');
+  }
   progress(done, text.length, fresh);
   document.body.classList.toggle('fresh', fresh);
   $('views').hidden = $('translation').hidden = fresh;

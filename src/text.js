@@ -16,7 +16,7 @@ const shortable = (blocks) => blocks.flatMap((b, i) => (b.kind !== 'code' && !b.
 const cellsOf = (skeleton) => new Set([...skeleton.matchAll(/<t[dh]\b[^>]* data-b="(\d+)"/g)].map((m) => +m[1]));
 
 // Splits the article into parts that go to the model one by one.
-function splitChunks(blocks, ids, limit = 10_000, most = 60) {
+function splitChunks(blocks, ids, limit = 10_000, most = Math.max(60, limit * 0.006)) {
   const out = [];
   let cur = [], size = 0;
   for (const id of ids) {
@@ -28,7 +28,9 @@ function splitChunks(blocks, ids, limit = 10_000, most = 60) {
     cur.push(id);
     size += n;
   }
-  if (cur.length) out.push(cur);
+  // A short tail is not worth a request of its own.
+  if (cur.length && out.length && size < limit / 5) out.at(-1).push(...cur);
+  else if (cur.length) out.push(cur);
   return out;
 }
 

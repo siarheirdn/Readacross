@@ -57,14 +57,14 @@ function collectURLs(v, out) {
 // Usage in a common form: read (cache included), read from the cache, written.
 const spent = (u) => ({ read: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), cached: u.cache_read_input_tokens || 0, wrote: u.output_tokens || 0 });
 
-function createParser(handle, onText) {
+function createParser(handle, onText, onRetry) {
   const ans = { text: '', all: '', urls: null, error: '', done: false, usage: null, limits: [] };
   let buf = '';
   const say = (t) => { ans.all += t; onText?.(t); };
   const line = (l) => {
     let ev;
     try { ev = JSON.parse(l); } catch { return; }
-    handle(ev, ans, say);
+    handle(ev, ans, say, onRetry);
   };
   return {
     ans,
@@ -108,7 +108,9 @@ const claude = {
     if (!model.includes('haiku')) a.push('--effort', effort);
     return a;
   },
-  handle(ev, ans, say) {
+  handle(ev, ans, say, retry) {
+    // The server is overloaded or limits requests, and Claude Code waits before the next attempt.
+    if (ev.type === 'system' && ev.subtype === 'api_retry') retry?.(ev.retry_delay_ms || 0, ev.error_status || ev.error === 'unknown' ? [ev.error, ev.error_status].filter(Boolean).join(' ') : 'no response');
     // Exact usage arrives at the end. If stopped earlier, we keep what is known so far.
     const part = ev.type === 'stream_event' && (ev.event?.message?.usage || ev.event?.usage);
     if (part) ans.usage = { ...spent(part), read: Math.max(spent(part).read, ans.usage?.read || 0), cached: Math.max(spent(part).cached, ans.usage?.cached || 0), rough: true };
@@ -175,7 +177,8 @@ const codex = {
       '-c', `model_instructions_file=${JSON.stringify(system)}`, '-c', 'approval_policy="never"',
       '--effort', effort, ...(image ? ['--image', image.file] : []), ...(model ? ['--model', model] : []), '-'];
   },
-  handle(ev, ans, say) {
+  handle(ev, ans, say, retry) {
+    if (ev.type === 'error' && /^reconnecting/i.test(ev.message || '')) retry?.(0, 'no response'); // it goes on by itself
     if (ev.type === 'item.completed' && ev.item?.type === 'agent_message') {
       say((ans.all && '\n') + ev.item.text);
       ans.text = ev.item.text;
@@ -412,7 +415,7 @@ class Agent {
   }
 
   // image is {type, data}, data in base64.
-  async run({ kind, system, prompt, image, search = false, signal, onText, onUsage, provider: wanted, given, model: asked, billing }) {
+  async run({ kind, system, prompt, image, search = false, signal, onText, onRetry, onUsage, provider: wanted, given, model: asked, billing }) {
     signal?.throwIfAborted();
     const { provider, tool, bin } = this.current(wanted, given);
     const model = (asked ?? this.getSettings()[provider][kind]) || await (CAREFUL.includes(kind) ? tool.middle(bin) : tool.cheapest(bin));
@@ -423,7 +426,7 @@ class Agent {
       if (tool === codex) fs.writeFileSync(image.file, Buffer.from(image.data, 'base64'), { mode: 0o600 });
     }
     const limit = AbortSignal.timeout(10 * 60_000);
-    const parser = createParser(tool.handle, onText);
+    const parser = createParser(tool.handle, onText, onRetry);
     try {
       // The article comes from the internet, so there is no access to files or commands:
       // even if the page hides a command for the model, there is nothing to run it with.

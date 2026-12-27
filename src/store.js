@@ -20,9 +20,9 @@ const DEFAULTS = {
   provider: '', // empty: take the program that is installed
   claude: tool(), codex: tool(),
   target: '', ui: '', // target language and interface language
-  view: 'translation', explain: 'google', terms: 'usual', length: 'normal', links: true, edit: true, beside: true, chunk: 10_000, theme: 'system', size: 18,
+  view: 'translation', explain: 'google', terms: 'usual', length: 'normal', links: true, edit: true, beside: true, chunk: 0, theme: 'system', size: 18,
 };
-const OPTIONS = { provider: ['', 'claude', 'codex'], target: TARGETS, view: ['translation', 'original', 'both'], explain: ['google', 'model'], terms: ['keep', 'usual'], length: ['short', 'normal', 'long'], theme: ['system', 'light', 'dark'], size: [14, 16, 18, 20, 22, 24, 28, 32], chunk: [5000, 10_000, 20_000] };
+const OPTIONS = { provider: ['', 'claude', 'codex'], target: TARGETS, view: ['translation', 'original', 'both'], explain: ['google', 'model'], terms: ['keep', 'usual'], length: ['short', 'normal', 'long'], theme: ['system', 'light', 'dark'], size: [14, 16, 18, 20, 22, 24, 28, 32], chunk: [0, 5000, 10_000, 20_000, 40_000] };
 
 // Settings may come from an earlier version, so take only values that make sense.
 // first: what to use if the languages have not been chosen yet.
@@ -51,7 +51,9 @@ function tidySettings(raw, first = { ui: 'en', target: 'en' }) {
   for (const k of ['terms', 'text', 'edit', 'short']) if (typeof own?.[k] === 'string' && own[k].trim()) s.rules[k] = own[k].replace(/\r\n/g, '\n').trim().slice(0, 8000);
   // Before version 4 no term was translated by default.
   if (raw && !(raw.v >= 4)) s.terms = DEFAULTS.terms;
-  return { ...s, v: 4 };
+  // Before version 5 parts of 10 000 were the default. 0 means that the program chooses.
+  if (raw && !(raw.v >= 5) && s.chunk === 10_000) s.chunk = 0;
+  return { ...s, v: 5 };
 }
 
 const readJSON = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
@@ -70,7 +72,7 @@ class Store {
         if (a.id + '.json' !== f || !Array.isArray(a.blocks)) throw new Error('unexpected content');
         // Before 4.6 some paragraphs could arrive in the wrong language. Treat them as untranslated.
         for (const b of a.blocks) if (b.dst && b.dst !== b.src && wrongLang(b.dst, a.lang || 'ru')) delete b.dst;
-        this.articles.set(a.id, { ...a, running: false, job: undefined, notes: a.notes || [], terms: a.terms || {}, lang: a.lang || 'ru' });
+        this.articles.set(a.id, { ...a, running: false, job: undefined, stage: undefined, quiet: undefined, retry: undefined, notes: a.notes || [], terms: a.terms || {}, lang: a.lang || 'ru' });
       } catch (e) { console.error(`skipping file ${f}: ${e.message}`); }
     }
     const saved = readJSON(this.settingsFile);

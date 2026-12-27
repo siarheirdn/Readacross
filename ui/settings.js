@@ -150,11 +150,11 @@ async function openSettings() {
   const edit = el('input', { type: 'checkbox', checked: now.edit });
   edit.onchange = () => { for (const p of Object.values(parts)) p.editor.hidden = !edit.checked; };
   edit.onchange();
-  const chunk = select([['5000', t('chunk.small')], ['10000', t('chunk.normal')], ['20000', t('chunk.large')]], String(now.chunk));
+  const chunk = select([['0', t('chunk.auto')], ['5000', t('chunk.small')], ['10000', t('chunk.normal')], ['20000', t('chunk.large')], ['40000', t('chunk.huge')]], String(now.chunk));
   const usual = el('button', { textContent: t('settings.usual') });
   usual.onclick = () => {
     for (const p of Object.values(parts)) Object.values(USUAL).forEach((v, i) => { p.models[i].reset(); p.efforts[i].value = v; });
-    chunk.value = '10000';
+    chunk.value = '0';
     edit.checked = true;
     edit.onchange();
   };

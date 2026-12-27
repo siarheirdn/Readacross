@@ -86,7 +86,7 @@ Shortcuts: Ctrl+T new tab, Ctrl+W close, Ctrl+Shift+T reopen, Ctrl+Tab next tab,
 
 1. The model reads the whole article once and writes a guide: the subject, what matters most, and how to write each term.
 2. The article is translated in parts. Every part gets the same guide and the end of the previous part.
-3. An editor pass compares each part with the original and corrects distortions and clumsy phrases. It can be switched off, which roughly halves the usage.
+3. An editor pass compares each part with the original and corrects distortions and clumsy phrases. It can be switched off, which roughly halves the usage. It works while the next part is being translated.
 
 By default these steps use the mid-range model (Claude Sonnet, or the newest Sol in Codex), and questions use the cheapest one. The model, its thoroughness, the part size and the rules can be changed for each step in the settings.
 
@@ -119,8 +119,8 @@ Node.js 22.12 or newer is needed.
 
 Every push to `main` is tested and built for Windows, macOS and Linux. To make a release, set the version in `package.json`, commit, then push a tag with the same number:
 
-    git tag v0.24.0
-    git push origin v0.24.0
+    git tag v0.25.0
+    git push origin v0.25.0
 
 GitHub builds the program and prepares a draft release with the files. Check it and press "Publish release".
 

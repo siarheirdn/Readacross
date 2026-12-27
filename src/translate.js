@@ -45,7 +45,7 @@ class Translator {
       .finally(() => {
         this.runs.delete(a.id);
         a.running = false;
-        delete a.job;
+        for (const k of ['job', 'stage', 'quiet', 'retry', 'why']) delete a[k];
         this.store.save(a);
       });
   }
@@ -55,6 +55,21 @@ class Translator {
     const tokens = (a.tokens ||= { read: 0, cached: 0, wrote: 0 });
     return (u) => { for (const k of ['read', 'cached', 'wrote']) tokens[k] += u[k]; if (u.rough) tokens.rough = true; };
   }
+
+  // watch lets the page tell a slow model from a server that makes us wait.
+  watch(a, onText) {
+    a.quiet = true;
+    return { onText: (text) => { a.quiet = false; delete a.retry; onText(text); }, onRetry: this.onRetry(a) };
+  }
+
+  onRetry(a) {
+    const tokens = (a.tokens ||= { read: 0, cached: 0, wrote: 0 });
+    return (ms, why = '') => { a.retry = Date.now() + ms; a.why = why; tokens.retries = (tokens.retries || 0) + 1; tokens.waited = (tokens.waited || 0) + ms; };
+  }
+
+  // partSize: Claude Code sends text as it is written, so large parts mean fewer stops.
+  // Codex gives a part only when it is complete, and with large ones nothing would appear for minutes.
+  partSize() { return this.store.settings.chunk || (this.agent.current?.().provider === 'codex' ? 10_000 : 20_000); }
 
   async outline(a, signal) {
     const { lang } = a;
@@ -89,7 +104,7 @@ class Translator {
         let acc = '';
         const ans = await this.agent.run({
           kind: 'translate', system, signal, onUsage, prompt: T.shortPrompt(a, [...left], keep),
-          onText: (t) => { acc += t; if (t.includes('@')) take(T.parseMarked(acc, false)); },
+          ...this.watch(a, (t) => { acc += t; if (t.includes('@')) take(T.parseMarked(acc, false)); }),
         });
         take(T.parseMarked(ans.text, true));
       }
@@ -107,7 +122,7 @@ class Translator {
     const rules = (system) => T.withRules(system, this.store.dict(a.lang), text);
     if (!a.guide) {
       // Parts are translated by separate requests, so agree on the terms in advance.
-      const answer = (await this.agent.run({ kind: 'study', system: rules(prompts.guide(a.lang, this.store.settings)), prompt: T.guidePrompt(a), signal, onUsage: (u) => { ctl.onUsage(u); tokens.study = (tokens.study || 0) + u.read + u.wrote; } })).text.trim();
+      const answer = (await this.agent.run({ kind: 'study', system: rules(prompts.guide(a.lang, this.store.settings)), prompt: T.guidePrompt(a), signal, onRetry: this.onRetry(a), onUsage: (u) => { ctl.onUsage(u); tokens.study = (tokens.study || 0) + u.read + u.wrote; } })).text.trim();
       const { guide, skip } = T.takeSkip(answer, a.blocks);
       a.guide = guide;
       for (const i of skip) if (!asked || !ids.includes(i)) a.blocks[i].skip = true;
@@ -116,14 +131,25 @@ class Translator {
     }
     // Contents are useful but not worth stopping a translation for.
     if (T.needsOutline(a)) this.outline(a, signal).catch(() => {});
-    const chunks = T.splitChunks(a.blocks, ids, this.store.settings.chunk);
+    const chunks = T.splitChunks(a.blocks, ids, this.partSize());
     // One by one: the next part sees the end of the finished translation, and the shared beginning is cached.
     const system = T.withGuide(rules(prompts.translate(a.lang, this.store.settings)), a);
-    for (const part of chunks) {
-      if (signal.aborted) return;
-      await this.chunk(a, part, system, ctl);
-      if (this.store.settings.edit && !signal.aborted) await this.edit(a, part, T.withGuide(rules(prompts.edit(a.lang, this.store.settings)), a), ctl);
+    // The editor works on a finished part while the next one is being translated. Otherwise nothing
+    // would appear for as long as the editor reads.
+    const editor = this.store.settings.edit && T.withGuide(rules(prompts.edit(a.lang, this.store.settings)), a);
+    let edits = Promise.resolve(), failed = null;
+    try {
+      for (const part of chunks) {
+        if (signal.aborted || failed) break;
+        await this.chunk(a, part, system, ctl);
+        if (editor) edits = edits.then(() => (signal.aborted || failed ? null : this.edit(a, part, editor, ctl))).catch((e) => { failed = e; });
+      }
+    } finally {
+      a.stage = 'edit';
+      a.quiet = false;
+      await edits;
     }
+    if (failed) throw failed;
   }
 
   async chunk(a, ids, system, { signal, onUsage }) {
@@ -138,7 +164,7 @@ class Translator {
       let acc = '';
       const ans = await this.agent.run({
         kind: 'translate', system, signal, onUsage, prompt: T.chunkPrompt(a, [...left]),
-        onText: (t) => { acc += t; if (t.includes('@')) take(T.parseMarked(acc, false)); },
+        ...this.watch(a, (t) => { acc += t; if (t.includes('@')) take(T.parseMarked(acc, false)); }),
       });
       take(T.parseMarked(ans.text, true));
     }
@@ -149,7 +175,7 @@ class Translator {
   async edit(a, ids, system, { signal, onUsage }) {
     ids = ids.filter((i) => a.blocks[i].dst);
     if (!ids.length) return;
-    const ans = await this.agent.run({ kind: 'edit', system, signal, onUsage, prompt: T.editPrompt(a, ids) });
+    const ans = await this.agent.run({ kind: 'edit', system, signal, onUsage, onRetry: this.onRetry(a), prompt: T.editPrompt(a, ids) });
     for (const [i, text] of T.parseMarked(ans.text, true)) {
       if (ids.includes(i) && !T.wrongLang(text, a.lang) && T.sameTags(a.blocks[i].dst, text)) a.blocks[i].dst = text;
     }

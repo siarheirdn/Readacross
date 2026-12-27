@@ -53,6 +53,9 @@ dialog .row { margin-top: 12px; }
 .reader { height: 100vh; display: flex; flex-direction: column; }
 #progress { display: flex; align-items: center; gap: 16px; padding: 7px 20px; border-top: 1px solid var(--line); background: var(--side); color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; }
 #progress progress { flex: 1; min-width: 80px; height: 8px; accent-color: var(--accent); }
+/* The model is working but has not sent any text yet. */
+#progress progress.quiet { animation: quiet 1.6s ease-in-out infinite; }
+@keyframes quiet { 50% { opacity: .45; } }
 #tokens:not(:empty) { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 .reader > .error { margin: 0; padding: 8px 20px; border-bottom: 1px solid var(--line); }
 .cols { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); }

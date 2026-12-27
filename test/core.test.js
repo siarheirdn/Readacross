@@ -365,7 +365,9 @@ test('step settings: model, thoroughness, part size, editor rules', () => {
   assert.equal(s.chunk, 5000);
   assert.match(prompts.edit('ru', s), /<rules>\nOnly typos\.\n<\/rules>/);
   assert.match(prompts.edit('ru', tidySettings({ v: 4, chunk: 7 })), /phrases nobody says/);
-  assert.equal(tidySettings({ v: 4, chunk: 7 }).chunk, 10000);
+  assert.equal(tidySettings({ v: 4, chunk: 7 }).chunk, 0);
+  assert.equal(tidySettings({ v: 4, chunk: 10000 }).chunk, 0); // the old default
+  assert.equal(tidySettings({ v: 5, chunk: 10000 }).chunk, 10000); // the user's choice
   assert.equal(tidySettings(null).codex.effort.explain, 'low');
 });
 
@@ -462,4 +464,47 @@ test('an article without headings gets contents by meaning', () => {
   const p = T.outlinePrompt(long);
   assert.match(p, /@@13@@ Paragraph 13/);
   assert.ok(p.length < 14 * 300 + 300); // only the beginnings are sent
+});
+
+test('the editor does not hold up the next part, and waiting is visible', async () => {
+  const { Translator } = require('../src/translate');
+  const log = [], pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  const store = { settings: { edit: true, rules: {}, terms: 'usual', chunk: 5000 }, dict: () => new Map(), save() {} };
+  const a = { id: 'x', title: 'T', lang: 'es', guide: 'g', outline: {}, terms: {}, notes: [], blocks: [0, 1, 2].map((i) => ({ kind: 'text', src: `Part ${i} ` + 'word '.repeat(700) })) };
+  let failEdit = false;
+  const agent = { async run({ kind, prompt, onText, onRetry }) {
+    const ids = [...prompt.split('<fragments>').at(-1).matchAll(/@@(\d+)@@/g)].map((m) => m[1]);
+    log.push(`${kind} ${ids}`);
+    if (kind === 'edit') { await pause(40); log.push(`edited ${ids}`); if (failEdit) throw new Error('no luck'); return { text: '' }; }
+    assert.equal(a.quiet, true);
+    if (ids[0] === '1') { onRetry(2000); assert.ok(a.retry > Date.now()); }
+    const text = ids.map((i) => `@@${i}@@ Esta es la parte ${i} de la traducción`).join('\n');
+    onText(text);
+    assert.ok(!a.quiet && !a.retry);
+    await pause(5);
+    return { text };
+  } };
+  const tr = new Translator(store, agent);
+  const finish = async () => { while (a.running) await pause(5); };
+  tr.start(a);
+  await finish();
+  assert.ok(log.indexOf('translate 1') < log.findIndex((x) => x.startsWith('edited')), log.join(', '));
+  assert.equal(log.filter((x) => x.startsWith('edited')).length, 3); // all parts are checked before the end
+  assert.equal(a.error, '');
+  assert.deepEqual([a.tokens.retries, a.tokens.waited, a.stage, a.quiet], [1, 2000, undefined, undefined]);
+  // A failure of the editor is reported and does not lose the translation.
+  failEdit = true;
+  for (const b of a.blocks) delete b.dst;
+  tr.start(a);
+  await finish();
+  assert.equal(a.error, 'no luck');
+  assert.ok(a.blocks[0].dst);
+});
+
+test('Claude Code tells when the server makes it wait', () => {
+  const waits = [], p = createParser(TOOLS.claude.handle, null, (ms, why) => waits.push(ms, why));
+  p.push('{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":1500,"error_status":529,"error":"overloaded"}\n');
+  p.push('{"type":"result","result":"ok"}\n');
+  assert.deepEqual(waits, [1500, 'overloaded 529']);
+  assert.equal(p.ans.done, true);
 });
