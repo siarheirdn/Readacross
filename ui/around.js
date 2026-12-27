@@ -80,11 +80,26 @@ function parts() {
   return Object.entries(art.outline || {}).filter(([i]) => holder(i) && !isDropped(art.blocks[i])).map(([i, name]) => ({ i: +i, level: 2, name }));
 }
 
+// Every side panel has a button on its edge. It stays at the edge of the window when the panel is folded.
+function fold(button, on, title) {
+  button.setAttribute('aria-expanded', on);
+  button.title = title;
+}
+
+function showMap(on, remember = false) {
+  if (remember) store.set('map', on ? 'on' : 'off');
+  fold($('mapButton'), on, on ? t('map.hide') : t('map.show'));
+  steady(() => { document.body.classList.toggle('no-map', !on); });
+  card.side = '';
+  arrange();
+  drawMap();
+}
+
 function showContents(on, remember = false) {
   if (remember) store.set('contents', on ? 'on' : 'off');
-  $('contentsButton').setAttribute('aria-pressed', on);
+  fold($('contentsButton'), on, on ? t('contents.hide') : t('contents.show'));
   if ($('contents').hidden !== on) return;
-  steady(() => { $('contents').hidden = !on; });
+  steady(() => { $('contents').hidden = $('grip').hidden = !on; });
   card.side = '';
   arrange();
   drawMap();
@@ -131,7 +146,36 @@ function current() {
   now?.scrollIntoView({ block: 'nearest' });
 }
 $('contentsButton').onclick = () => showContents($('contents').hidden, true);
-document.addEventListener('mousedown', (e) => { if (!isWide() && !$('contents').hidden && !e.target.closest('#contents, #contentsButton')) showContents(false); });
+$('mapButton').onclick = () => showMap(document.body.classList.contains('no-map'), true);
+
+// The width of the contents: drag the edge, press the arrows on it, double-click for the usual width.
+const USUAL = 236, NARROWEST = 150;
+const grip = $('grip'), widest = () => Math.max(NARROWEST, Math.min(600, innerWidth / 2));
+function setWidth(w, remember = true) {
+  w = Math.round(Math.min(Math.max(w, NARROWEST), widest()));
+  steady(() => { document.querySelector('.cols').style.setProperty('--contents', w + 'px'); });
+  grip.setAttribute('aria-valuenow', w);
+  if (remember) store.set('contentsWidth', w);
+  arrange();
+}
+const ownWidth = () => +store.get('contentsWidth') || USUAL;
+grip.onpointerdown = (e) => { if (e.button === 0) { e.preventDefault(); grip.focus({ preventScroll: true }); grip.setPointerCapture(e.pointerId); } };
+grip.onpointermove = (e) => {
+  if (!grip.hasPointerCapture(e.pointerId)) return;
+  const x = e.clientX - $('contents').getBoundingClientRect().left;
+  if (x > NARROWEST / 2) { setWidth(x, false); return; }
+  grip.releasePointerCapture(e.pointerId); // pushed to the edge: fold it
+  showContents(false, true);
+  setWidth(ownWidth(), false);
+};
+grip.onpointerup = () => { if ($('contents').offsetWidth !== ownWidth()) setWidth($('contents').offsetWidth); };
+grip.ondblclick = () => setWidth(USUAL);
+grip.onkeydown = (e) => {
+  const step = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+  if (step) { e.preventDefault(); setWidth($('contents').offsetWidth + step); }
+};
+addEventListener('resize', () => { if ($('contents').offsetWidth > widest()) setWidth(ownWidth(), false); });
+document.addEventListener('mousedown', (e) => { if (!isWide() && !$('contents').hidden && !e.target.closest('#contents, #contentsButton, #grip')) showContents(false); });
 
 // ---- the map: the whole article in miniature. It replaces the scroll bar and shows where the notes are.
 const canvas = el('canvas'), frame = el('div', { className: 'frame' }), tip2 = el('div', { id: 'mapTip', hidden: true });
@@ -217,5 +261,7 @@ $('map').addEventListener('wheel', (e) => { $('text').scrollTop += e.deltaY; }, 
 
 const usual = () => showContents((store.get('contents') || (innerWidth >= 1250 ? 'on' : 'off')) === 'on' && isWide());
 matchMedia('(max-width: 999px)').addEventListener('change', usual); // it would cover the text of a narrowed window
+setWidth(ownWidth(), false);
 usual();
+showMap(store.get('map') !== 'off');
 load().catch((e) => showError(e.message));

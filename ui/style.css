@@ -230,7 +230,7 @@ dialog.small { width: min(420px, 92vw); }
   :root { color-scheme: light; }
   .reader { display: block; height: auto; background: #fff; }
   .term.first:not(.told)::after { content: " (" attr(data-orig) ")"; }
-  #progress, .skipnote, #tip, #mapTip, #contents, #map, .memo, #dots, #card, .bar, .menu, .start, #error { display: none !important; }
+  #progress, .skipnote, #tip, #mapTip, #contents, #map, #grip, .fold, .memo, #dots, #card, .bar, .menu, .start, #error { display: none !important; }
   .cols { display: block; }
   #text { overflow: visible; padding: 0; font-size: 11.5pt; }
   #text pre { white-space: pre-wrap; }
@@ -352,9 +352,7 @@ dialog.small { width: min(420px, 92vw); }
 .aimed > .memo { background: currentColor; }
 
 /* The contents on the left. */
-#contentsButton { margin-inline-start: -8px; }
-#contentsButton[aria-pressed="true"] { color: var(--accent); }
-#contents { grid-column: 1; width: 236px; padding: 18px 8px 18px 12px; overflow-y: auto; scrollbar-width: thin; border-inline-end: 1px solid var(--line); background: var(--side); font-size: 14px; line-height: 1.35; }
+#contents { grid-column: 1; width: var(--contents, 236px); padding: 18px 8px 18px 12px; overflow-y: auto; scrollbar-width: thin; border-inline-end: 1px solid var(--line); background: var(--side); font-size: 14px; line-height: 1.35; }
 #contents > strong { display: block; margin: 0 12px 10px; color: var(--dim); font-size: 13px; }
 #contents button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 6px 10px; border: 0; background: none; color: var(--dim); text-align: start; }
 #contents button span { flex: 1; min-width: 0; overflow-wrap: break-word; }
@@ -377,4 +375,18 @@ dialog.small { width: min(420px, 92vw); }
 #mapTip > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #mapTip div { margin-top: 4px; opacity: .85; }
 @media (max-width: 999px) { #contents { position: absolute; z-index: 5; inset-block: 0; inset-inline-start: 0; box-shadow: 0 0 30px #0005; } }
-@media (max-width: 760px) { #map { display: none; } #text { scrollbar-width: auto; } }
+@media (max-width: 760px) { #map, #mapButton { display: none; } #text { scrollbar-width: auto; } }
+.no-map #map { display: none; }
+.no-map #text { scrollbar-width: auto; }
+
+/* Folding of the side panels and the width of the left one. */
+.fold { position: absolute; z-index: 6; top: calc(50% - 24px); display: grid; place-items: center; width: 14px; height: 48px; padding: 0; border: 1px solid var(--line); background: var(--side); color: var(--dim); opacity: .75; }
+.fold:hover, .fold:focus-visible { color: var(--accent); opacity: 1; }
+.fold .icon { width: 8px; height: 16px; }
+.fold[aria-expanded="false"] .icon { transform: scaleX(-1); }
+#contentsButton { left: 0; border-left: 0; border-radius: 0 7px 7px 0; }
+#contentsButton[aria-expanded="true"] { left: var(--contents, 236px); }
+#mapButton { right: 16px; border-right: 0; border-radius: 7px 0 0 7px; }
+#mapButton[aria-expanded="true"] { right: 72px; }
+#grip { position: absolute; z-index: 6; inset-block: 0; left: calc(var(--contents, 236px) - 4px); width: 7px; cursor: col-resize; touch-action: none; }
+#grip:hover, #grip:active, #grip:focus-visible { outline: none; background: linear-gradient(90deg, transparent 2px, var(--accent) 2px 5px, transparent 5px); }
