@@ -23,6 +23,8 @@ set "version="
 for /f %%v in ('node -p "require('./package.json').version"') do set "version=%%v"
 if not defined version goto failed
 move /y dist\Readacross.exe "Readacross %version%.exe" >nul || goto busy
+rem The rest of dist is only needed while building.
+rd /s /q dist 2>nul
 
 echo.
 echo Done: %cd%\Readacross %version%.exe
