@@ -51,6 +51,8 @@ function markQuote(half, quote) {
   end?.append(sign());
 }
 
+const hasMark = (n) => !!n.quote && [...(holder(n.block)?.querySelectorAll('.asked') || [])].some((x) => x.dataset.quote === n.quote);
+
 // The visible mark of a note in the text, the translation first.
 function noteWord(p) {
   if (!p.quote || p.image !== undefined) return null;

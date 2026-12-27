@@ -107,7 +107,8 @@ function marks() {
   markNotes();
   drawContents();
   drawMap();
-  const counts = new Set(art.notes.filter((n) => n.image === undefined).map((n) => n.block)), drawn = new Set(art.notes.map((n) => n.image));
+  // A note about words has its sign at these words. The sign in the margin is only for the whole paragraph.
+  const counts = new Set(art.notes.filter((n) => n.image === undefined && !hasMark(n)).map((n) => n.block)), drawn = new Set(art.notes.map((n) => n.image));
   pictures().forEach((x, i) => x.classList.toggle('noted', drawn.has(i)));
   for (const h of $('text').querySelectorAll('[data-b]')) {
     h.classList.toggle('noted', counts.has(+h.dataset.b));

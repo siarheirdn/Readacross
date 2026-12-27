@@ -2,7 +2,8 @@
   color-scheme: light dark;
   --bg: light-dark(#fbfcfc, #14191c); --side: light-dark(#eff3f3, #1b2226);
   --ink: light-dark(#1c2528, #d9e0e1); --dim: light-dark(#5a686c, #93a1a5);
-  --line: light-dark(#d5dddd, #303a3f); --mark: light-dark(#e0efed, #1f3837); --pair: light-dark(#cfe6e2, #29504d);
+  --line: light-dark(#d5dddd, #303a3f); --mark: light-dark(#e0efed, #1f3837); --pair: light-dark(#edf5f3, #1b2a2a);
+  --sign: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3 1h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8l-4 4v-4H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2z"/></svg>');
   --accent: light-dark(#0b665f, #6cc7bc); --on-accent: light-dark(#fff, #0d1f1d);
   --term: light-dark(#8f4700, #e9b072); --bad: light-dark(#a3271c, #f09a8f);
 }
@@ -75,7 +76,7 @@ dialog .row { margin-top: 12px; }
 #text :not(pre) > code, .a :not(pre) > code { background: var(--side); border-radius: 4px; padding: .1em .3em; }
 pre { background: var(--side); border-radius: 6px; padding: 14px; overflow-x: auto; line-height: 1.45; white-space: pre; }
 [data-b] { cursor: pointer; border-radius: 4px; }
-[data-b].noted { box-shadow: -8px 0 0 var(--bg), -11px 0 0 var(--accent); }
+[data-b].noted { position: relative; }
 .term { cursor: pointer; color: var(--term); border-bottom: 2px dotted var(--term); border-radius: 2px; }
 .term.known { border-bottom-style: solid; }
 /* The original beside a translated term. Side by side the original is in view anyway. */
@@ -102,9 +103,9 @@ pre { background: var(--side); border-radius: 6px; padding: 14px; overflow-x: au
    until its card is open. */
 .both [data-b].aimed > :is(.src, .dst) { outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 5px; border-radius: 2px; }
 .both [data-b].aimed.open > :is(.src, .dst) { outline-color: transparent; background: var(--mark); border-radius: 4px; }
-.term.aimed, .term.aimed:hover, .term.aimed[aria-expanded="true"] { background: var(--term); color: var(--bg); }
-#text .term.aimed::after { color: inherit; }
-::highlight(aim) { background-color: var(--term); color: var(--bg); }
+/* A light tint: a bright one looks as if the text was selected with the mouse. */
+.term.aimed, .term.aimed:hover, .term.aimed[aria-expanded="true"] { background: color-mix(in srgb, var(--term) 16%, transparent); border-bottom-style: solid; }
+::highlight(aim) { background-color: color-mix(in srgb, var(--term) 16%, transparent); }
 ::highlight(pair) { background-color: var(--pair); }
 .skipnote { margin-top: 2em !important; padding-top: 10px; border-top: 1px solid var(--line); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
 #tip, #mapTip { position: fixed; z-index: 5; max-width: 60vw; padding: 3px 9px; border-radius: 6px; background: var(--ink); color: var(--bg); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; pointer-events: none; }
@@ -236,7 +237,8 @@ dialog.small { width: min(420px, 92vw); }
   #text pre { white-space: pre-wrap; }
   #text img, #text pre, #text table { break-inside: avoid; }
   #text h1, #text h2, #text h3 { break-after: avoid; }
-  [data-b].noted, [data-b].aimed { box-shadow: none; background: none; }
+  [data-b].noted::before { display: none; }
+  [data-b].aimed { background: none; }
 }
 
 #go { height: 44px; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 12px; background: var(--mark); border-bottom: 1px solid var(--line); }
@@ -343,13 +345,13 @@ dialog.small { width: min(420px, 92vw); }
 #text img.noted { box-shadow: -10px 0 0 -4px var(--accent); }
 
 /* Words that a question was asked about. The sign says that the answer is saved. */
+[data-b].noted::before { content: ''; position: absolute; top: .5em; inset-inline-start: -22px; width: 12px; height: 12px; background: var(--accent); mask: var(--sign) center / contain no-repeat; }
+li[data-b].noted::before { inset-inline-start: calc(-1.6em - 16px); }
 .asked { cursor: pointer; border-radius: 2px; }
 .asked:not(.term) { border-bottom: 2px solid var(--accent); }
 .asked:hover, .asked[aria-expanded="true"] { background: var(--mark); }
-.asked.aimed, .asked.aimed:hover, .asked.aimed[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
-.asked.aimed .term { color: inherit; }
-.memo { display: inline-block; width: .72em; height: .72em; margin-inline-start: .22em; vertical-align: .12em; background: var(--accent); mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3 1h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8l-4 4v-4H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2z"/></svg>') center / contain no-repeat; }
-.aimed > .memo { background: currentColor; }
+.asked.aimed:not(.term), .asked.aimed:not(.term):hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.memo { display: inline-block; width: .72em; height: .72em; margin-inline-start: .22em; vertical-align: .12em; background: var(--accent); mask: var(--sign) center / contain no-repeat; }
 
 /* The contents on the left. */
 #contents { grid-column: 1; width: var(--contents, 236px); padding: 18px 8px 18px 12px; overflow-y: auto; scrollbar-width: thin; border-inline-end: 1px solid var(--line); background: var(--side); font-size: 14px; line-height: 1.35; }

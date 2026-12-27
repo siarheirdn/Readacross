@@ -119,8 +119,8 @@ Node.js 22.12 or newer is needed.
 
 Every push to `main` is tested and built for Windows, macOS and Linux. To make a release, set the version in `package.json`, commit, then push a tag with the same number:
 
-    git tag v0.26.0
-    git push origin v0.26.0
+    git tag v0.27.0
+    git push origin v0.27.0
 
 GitHub builds the program and prepares a draft release with the files. Check it and press "Publish release".
 
