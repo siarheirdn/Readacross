@@ -159,6 +159,10 @@ function shortPrompt(a, ids, keep) {
     + `<fragments>\n${out}</fragments>\n\nCondense the fragments in ${inEnglish(a.lang)}.`;
 }
 
+// An article without headings gets contents by meaning. Short ones do not need any.
+const needsOutline = (a) => !a.outline && a.blocks.length >= 12 && a.blocks.filter((b, i) => i && b.kind === 'heading' && !b.skip).length < 2;
+const outlinePrompt = (a) => `Article: ${a.title}\n\n<paragraphs>\n${a.blocks.map((b, i) => (b.kind === 'code' || b.skip ? '' : `@@${i}@@ ${visible(b).replace(/\s+/g, ' ').slice(0, 260)}\n`)).join('')}</paragraphs>\n\nName the parts in ${inEnglish(a.lang)}.`;
+
 const summaryPrompt = (a) => `<article>\n${a.title}\n${a.url}\n\n${wholeText(a.blocks, 150_000, (b) => (b.skip ? '' : visible(b)))}</article>\n\nSay in ${inEnglish(a.lang)} what this article is about.`;
 
 // The finished translation of a part, for the editor to check.
@@ -191,4 +195,4 @@ function termPrompt(a, term, parent, block) {
 
 const originalPrompt = (b, quote) => `Original:\n<<<\n${plainText(b.src)}\n>>>\n\nTranslation:\n<<<\n${plainText(b.dst || '')}\n>>>\n\nSelected in the translation: ${quote}\n`;
 
-module.exports = { shortable, cellsOf, shortPrompt, summaryPrompt, withGuide, wrongLang, takeSkip, plainText, needsTranslation, pending, splitChunks, parseMarked, parseTerm, termKey, termRe, withRules, articleText, wrongBlocks, originalPrompt, guidePrompt, chunkPrompt, editPrompt, sameTags, askPrompt, termPrompt };
+module.exports = { needsOutline, outlinePrompt, shortable, cellsOf, shortPrompt, summaryPrompt, withGuide, wrongLang, takeSkip, plainText, needsTranslation, pending, splitChunks, parseMarked, parseTerm, termKey, termRe, withRules, articleText, wrongBlocks, originalPrompt, guidePrompt, chunkPrompt, editPrompt, sameTags, askPrompt, termPrompt };

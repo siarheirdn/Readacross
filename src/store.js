@@ -137,10 +137,10 @@ class Store {
     a.other ||= {};
     const parts = Object.fromEntries(a.blocks.flatMap((b, i) => (b.dst && b.dst !== b.src ? [[i, b.dst]] : [])));
     const shorts = Object.fromEntries(a.blocks.flatMap((b, i) => (b.short !== undefined ? [[i, b.short]] : [])));
-    if (Object.keys(parts).length || Object.keys(shorts).length || a.summary) a.other[a.lang] = { parts, shorts, summary: a.summary, brief: a.brief, guide: a.guide, terms: a.terms, tokens: a.tokens, skip: a.blocks.flatMap((b, i) => (b.skip ? [i] : [])) };
+    if (Object.keys(parts).length || Object.keys(shorts).length || a.summary) a.other[a.lang] = { parts, shorts, summary: a.summary, outline: a.outline, brief: a.brief, guide: a.guide, terms: a.terms, tokens: a.tokens, skip: a.blocks.flatMap((b, i) => (b.skip ? [i] : [])) };
     const x = a.other[lang] || { parts: {}, guide: '', terms: {}, skip: [] };
     delete a.other[lang];
-    Object.assign(a, { lang, guide: x.guide, terms: x.terms, tokens: x.tokens, summary: x.summary, brief: x.brief, error: '' });
+    Object.assign(a, { lang, guide: x.guide, terms: x.terms, tokens: x.tokens, summary: x.summary, outline: x.outline, brief: x.brief, error: '' });
     a.blocks.forEach((b, i) => {
       if (b.kind === 'code' || (b.dst && b.dst === b.src)) return;
       for (const k of ['dst', 'skip', 'error', 'short']) delete b[k];

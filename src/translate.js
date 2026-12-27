@@ -56,6 +56,17 @@ class Translator {
     return (u) => { for (const k of ['read', 'cached', 'wrote']) tokens[k] += u[k]; if (u.rough) tokens.rough = true; };
   }
 
+  async outline(a, signal) {
+    const { lang } = a;
+    const ans = await this.agent.run({ kind: 'explain', system: prompts.outline(lang), prompt: T.outlinePrompt(a), signal, onUsage: this.counter(a) });
+    const names = Object.fromEntries([...T.parseMarked(ans.text, true)].filter(([i, name]) => a.blocks[i] && a.blocks[i].kind !== 'code' && name.length <= 120));
+    if (Object.keys(names).length < 2) throw new Error(t('error.noExplanation'));
+    if (a.lang !== lang) return null; // another language was opened meanwhile
+    a.outline = names;
+    this.store.save(a);
+    return names;
+  }
+
   async shorten(a, ids, { signal }) {
     const onUsage = this.counter(a), keep = T.cellsOf(a.skeleton).add(0); // the title stays too
     let system = T.withRules(prompts.short(a.lang, this.store.settings), this.store.dict(a.lang), T.articleText(a));
@@ -103,6 +114,8 @@ class Translator {
       ids = ids.filter((i) => !a.blocks[i].skip);
       this.store.save(a);
     }
+    // Contents are useful but not worth stopping a translation for.
+    if (T.needsOutline(a)) this.outline(a, signal).catch(() => {});
     const chunks = T.splitChunks(a.blocks, ids, this.store.settings.chunk);
     // One by one: the next part sees the end of the finished translation, and the shared beginning is cached.
     const system = T.withGuide(rules(prompts.translate(a.lang, this.store.settings)), a);

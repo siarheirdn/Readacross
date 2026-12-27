@@ -195,6 +195,11 @@ function createAPI({ store, library, agent, translator, reachable, onSettings, b
       return json(true);
     },
     'POST articles/brief': (id, { on }) => { const a = article(id); a.brief = !!on; store.save(a); return json(true); },
+    'POST articles/outline': async (id, { lang }) => {
+      const a = article(id);
+      if (lang && lang !== a.lang && !a.running) store.switchLang(a, checkLang(lang));
+      return json(await translator.outline(a));
+    },
     'POST articles/summary': (id, { lang, remove }) => {
       const a = article(id);
       if (remove) { a.summary = ''; store.save(a); return json(true); }

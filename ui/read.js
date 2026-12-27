@@ -21,11 +21,12 @@ function fill() {
     h.classList.toggle('waiting', art.running && !b.skip && (art.job === 'short' ? shortable(b) && b.short === undefined : !b.dst));
     const kids = [];
     // The original comes first: side by side it is on the left.
-    const dst = !text ? null : el('span', { className: 'dst' }, markRules(renderInline(text, b.links)));
+    const dst = !text ? null : el('span', { className: 'dst' }, markNames(markRules(renderInline(text, b.links)), b));
     if (!text || text !== b.src) kids.push(el('span', { className: text ? 'src' : 'src only' }, markSource(renderInline(b.src, b.links), dst)));
     if (dst) kids.push(dst);
     if (b.error) kids.push(el('small', { className: 'error', textContent: t('read.skipped') }));
     h.replaceChildren(...kids);
+    delete h.dataset.asked; // the marks of notes are gone with the old text
   });
   skipNotes();
 }
@@ -72,6 +73,28 @@ function markRules(root) {
   return root;
 }
 
+// Names of products and services that stay as they are in the translation, such as "Amazon Bedrock
+// Knowledge Bases". The model marks only some of them, so find them in the original: several
+// capitalised words in a row, or a capital in the middle of a word.
+const NAME = /(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}]*(?:[ -]\p{Lu}[\p{L}\p{N}]*){1,5}(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])\p{Lu}+\p{Ll}[\p{Ll}\p{N}]*\p{Lu}[\p{L}\p{N}]*(?![\p{L}\p{N}])/gu;
+const LONG_NAME = /(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}]*(?: \p{Lu}[\p{L}\p{N}]*)* (?:and|of|for) \p{Lu}[\p{L}\p{N}]*(?: \p{Lu}[\p{L}\p{N}]*)*(?![\p{L}\p{N}])/gu;
+function markNames(root, b) {
+  if (b.kind === 'heading') return root;
+  const have = new Set([...root.querySelectorAll('.term')].map((x) => termKey(x.dataset.term))), text = root.textContent;
+  // "AWS Identity and Access Management" is one name if the translation keeps it whole.
+  const long = (plain(b.src).match(LONG_NAME) || []).filter((x) => text.includes(x)), names = new Set(long);
+  for (const [found] of plain(b.src).matchAll(NAME)) {
+    if (long.some((x) => x.includes(found))) continue;
+    // The first word may only begin a sentence: "The Amazon Bedrock".
+    for (let x = found; ; x = x.replace(/^\S+ /, '')) {
+      if (text.includes(x)) { names.add(x); break; }
+      if (x.split(' ').length <= 2) break;
+    }
+  }
+  for (const x of [...names].sort((a, c) => c.length - a.length)) if (!have.has(termKey(x))) markWord(root, x, x);
+  return root;
+}
+
 // markSource marks in the original the same terms that are marked in the translation. Longer ones
 // go first, so that "tenant" does not take a part of "tenant isolation".
 function markSource(root, dst) {
@@ -81,6 +104,9 @@ function markSource(root, dst) {
 }
 
 function marks() {
+  markNotes();
+  drawContents();
+  drawMap();
   const counts = new Set(art.notes.filter((n) => n.image === undefined).map((n) => n.block)), drawn = new Set(art.notes.map((n) => n.image));
   pictures().forEach((x, i) => x.classList.toggle('noted', drawn.has(i)));
   for (const h of $('text').querySelectorAll('[data-b]')) {
@@ -352,8 +378,9 @@ function exportArticle() {
   if (document.body.classList.contains('orig-only')) for (const x of box.querySelectorAll('.src:not(.only)')) { x.nextElementSibling?.remove(); x.className = 'src only'; }
   if (!both) for (const x of box.querySelectorAll('.src:not(.only)')) x.remove();
   for (const x of box.querySelectorAll('.src:not(.only)')) x.className = 'orig';
+  unmarkNotes(box);
   for (const x of box.querySelectorAll('.term')) { const e = document.createElement('i'); e.append(...x.childNodes); if (x.matches('.first:not(.told)')) x.after(` (${x.dataset.orig})`); x.replaceWith(e); }
-  for (const x of box.querySelectorAll('[data-b]')) { x.removeAttribute('data-b'); x.removeAttribute('class'); }
+  for (const x of box.querySelectorAll('[data-b]')) { x.removeAttribute('data-b'); x.removeAttribute('data-asked'); x.removeAttribute('class'); }
   const flat = (md) => { const d = el('div'); d.append(renderMarkdown(md)); for (const x of d.querySelectorAll('.term')) x.replaceWith(...x.childNodes); return d.innerHTML; };
   const terms = Object.entries(art.terms).map(([key, x]) => `<h3>${esc(base[key]?.term || key)}</h3>${flat(x.text)}${x.here ? flat(x.here) : ''}${(x.links || []).filter((l) => webURL(l.url)).map((l) => `<p><a href="${esc(webURL(l.url))}">${esc(l.title)}</a></p>`).join('')}`);
   const notes = art.notes.map((n) => `${n.quote ? `<blockquote>${esc(n.quote)}</blockquote>` : ''}${n.messages.map((m) => `<h3>${esc(m.q)}</h3>${flat(m.a)}`).join('')}`);
@@ -372,6 +399,7 @@ const SIZES = [14, 16, 18, 20, 22, 24, 28, 32];
 let sizing = 0;
 function showSize(size) {
   document.documentElement.style.setProperty('--size', size + 'px');
+  drawMap();
   $('smaller').disabled = size <= SIZES[0];
   $('larger').disabled = size >= SIZES.at(-1);
 }
@@ -396,7 +424,8 @@ function setView(view) {
   $('views').children[0].setAttribute('aria-pressed', view !== 'translation');
   $('views').children[1].setAttribute('aria-pressed', view !== 'original');
   besideButton();
-  if (art) briefButtons(!art.running && !started());
+  if (art) { briefButtons(!art.running && !started()); drawContents(); }
+  drawMap();
   card.side = '';
   arrange();
   unlink();
@@ -550,4 +579,3 @@ $('moreMenu').addEventListener('beforetoggle', (e) => {
     menuItem(t('menu.groups'), () => command('groups')), menuItem(t('menu.save'), () => command('save')), menuItem(t('menu.print'), () => command('print')), el('hr'),
     ...(art?.notes.length ? [menuItem(t('panel.title') + ' · ' + art.notes.length, listNotes)] : []), menuItem(t('nav.settings'), () => command('menu')));
 });
-load().catch((e) => showError(e.message));

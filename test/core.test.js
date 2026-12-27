@@ -449,3 +449,17 @@ test('a picture reaches both programs, each in its own way', async () => {
   assert.equal(TOOLS.claude.input('Q'), 'Q');
   assert.equal(TOOLS.codex.input('Q', image), 'Q');
 });
+
+test('an article without headings gets contents by meaning', () => {
+  const text = (n) => Array.from({ length: n }, (_, i) => ({ kind: 'text', src: `Paragraph ${i} ` + 'x'.repeat(400) }));
+  const long = { title: 'T', lang: 'es', blocks: text(14) };
+  assert.equal(T.needsOutline(long), true);
+  assert.equal(T.needsOutline({ ...long, outline: { 1: 'a', 5: 'b' } }), false);
+  assert.equal(T.needsOutline({ ...long, blocks: text(5) }), false);
+  const heads = text(14);
+  heads[3].kind = heads[8].kind = 'heading';
+  assert.equal(T.needsOutline({ ...long, blocks: heads }), false);
+  const p = T.outlinePrompt(long);
+  assert.match(p, /@@13@@ Paragraph 13/);
+  assert.ok(p.length < 14 * 300 + 300); // only the beginnings are sent
+});

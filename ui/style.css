@@ -55,7 +55,7 @@ dialog .row { margin-top: 12px; }
 #progress progress { flex: 1; min-width: 80px; height: 8px; accent-color: var(--accent); }
 #tokens:not(:empty) { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 .reader > .error { margin: 0; padding: 8px 20px; border-bottom: 1px solid var(--line); }
-.cols { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.cols { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); }
 #text { position: relative; overflow-y: auto; padding: 24px max(170px, calc(50% - 360px)) 30vh max(24px, calc(50% - 360px)); font: var(--size, 18px)/1.65 Cambria, Charter, Georgia, serif; overflow-wrap: break-word; }
 #text h1 { font-size: 1.75em; margin: 0 0 .7em; }
 #text h2 { font-size: 1.35em; margin: 1.6em 0 .5em; }
@@ -104,7 +104,7 @@ pre { background: var(--side); border-radius: 6px; padding: 14px; overflow-x: au
 ::highlight(aim) { background-color: var(--term); color: var(--bg); }
 ::highlight(pair) { background-color: var(--pair); }
 .skipnote { margin-top: 2em !important; padding-top: 10px; border-top: 1px solid var(--line); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
-#tip { position: fixed; z-index: 5; max-width: 60vw; padding: 3px 9px; border-radius: 6px; background: var(--ink); color: var(--bg); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; pointer-events: none; }
+#tip, #mapTip { position: fixed; z-index: 5; max-width: 60vw; padding: 3px 9px; border-radius: 6px; background: var(--ink); color: var(--bg); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; pointer-events: none; }
 .waiting { animation: wait 1.6s ease-in-out infinite; }
 @keyframes wait { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .waiting { animation: none; } }
@@ -227,7 +227,7 @@ dialog.small { width: min(420px, 92vw); }
   :root { color-scheme: light; }
   .reader { display: block; height: auto; background: #fff; }
   .term.first:not(.told)::after { content: " (" attr(data-orig) ")"; }
-  #progress, .skipnote, #tip, #dots, #card, .bar, .menu, .start, #error { display: none !important; }
+  #progress, .skipnote, #tip, #mapTip, #contents, #map, .memo, #dots, #card, .bar, .menu, .start, #error { display: none !important; }
   .cols { display: block; }
   #text { overflow: visible; padding: 0; font-size: 11.5pt; }
   #text pre { white-space: pre-wrap; }
@@ -338,3 +338,40 @@ dialog.small { width: min(420px, 92vw); }
 /* A picture: a frame while it is chosen, a line on the left if there is an answer about it. */
 #text img.aimed { outline: 3px solid var(--accent); outline-offset: 3px; }
 #text img.noted { box-shadow: -10px 0 0 -4px var(--accent); }
+
+/* Words that a question was asked about. The sign says that the answer is saved. */
+.asked { cursor: pointer; border-radius: 2px; }
+.asked:not(.term) { border-bottom: 2px solid var(--accent); }
+.asked:hover, .asked[aria-expanded="true"] { background: var(--mark); }
+.asked.aimed, .asked.aimed:hover, .asked.aimed[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
+.asked.aimed .term { color: inherit; }
+.memo { display: inline-block; width: .72em; height: .72em; margin-inline-start: .22em; vertical-align: .12em; background: var(--accent); mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3 1h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8l-4 4v-4H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2z"/></svg>') center / contain no-repeat; }
+.aimed > .memo { background: currentColor; }
+
+/* The contents on the left. */
+#contentsButton { margin-inline-start: -8px; }
+#contentsButton[aria-pressed="true"] { color: var(--accent); }
+#contents { grid-column: 1; width: 236px; padding: 18px 8px 18px 12px; overflow-y: auto; scrollbar-width: thin; border-inline-end: 1px solid var(--line); background: var(--side); font-size: 14px; line-height: 1.35; }
+#contents > strong { display: block; margin: 0 12px 10px; color: var(--dim); font-size: 13px; }
+#contents button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 6px 10px; border: 0; background: none; color: var(--dim); text-align: start; }
+#contents button span { flex: 1; min-width: 0; overflow-wrap: break-word; }
+#contents button small { flex: none; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 12px; text-align: center; }
+#contents button:hover { color: var(--ink); background: var(--mark); }
+#contents button[aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+#contents p { margin: 0 12px 10px; }
+#contents p + button { width: auto; margin: 0 12px; border: 1px solid var(--line); color: var(--accent); }
+#text { grid-column: 2; }
+#text [data-b] { scroll-margin-top: 16px; }
+
+/* The map of the article on the right. It is used instead of the scroll bar. */
+#map { grid-column: 3; position: relative; width: 72px; border-inline-start: 1px solid var(--line); cursor: default; touch-action: none; user-select: none; }
+#map.over { cursor: pointer; }
+#map canvas { display: block; width: 100%; height: 100%; }
+#map .frame { position: absolute; inset-inline: 0; background: var(--dim); opacity: .16; pointer-events: none; }
+#map:hover .frame { opacity: .26; }
+#text { scrollbar-width: none; }
+#mapTip { max-width: 360px; padding: 8px 12px; }
+#mapTip > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#mapTip div { margin-top: 4px; opacity: .85; }
+@media (max-width: 999px) { #contents { position: absolute; z-index: 5; inset-block: 0; inset-inline-start: 0; box-shadow: 0 0 30px #0005; } }
+@media (max-width: 760px) { #map { display: none; } #text { scrollbar-width: auto; } }

@@ -75,8 +75,10 @@ function drawDots() {
 function draw() {
   dots.hidden = !at || !!at.menu;
   card.hidden = !at || !kind;
-  for (const x of $('text').querySelectorAll('.term[aria-expanded="true"]')) x.setAttribute('aria-expanded', 'false');
+  for (const x of $('text').querySelectorAll('[aria-expanded="true"]')) x.setAttribute('aria-expanded', 'false');
   marks();
+  // The selected passage has just become a note: from now on it is a mark in the text.
+  if (at?.quote && !at.word?.isConnected) { const word = noteWord(at); if (word) Object.assign(at, { word, range: null }); }
   showAim();
   if (kind !== 'google') closeGoogle();
   if (!at) { card.replaceChildren(); return; }
@@ -221,10 +223,17 @@ function aim(next, open = '') {
 function release() { clearTimeout(timer); aim(null); }
 
 // openNote opens a saved conversation: the paragraph is marked on the left, and all of them are in the menu.
+const kindOf = (p, n) => { const q = n.messages.at(-1)?.q; return pointsOf(p).find((k) => QUESTIONS[k] && !isTerm(p, k) && questionOf(k) === q) || 'ask'; };
+// What to open at a word: its explanation, or the last talk about it.
+function savedKind(p) {
+  if (isReady(p, 'explain')) return 'explain';
+  const n = art.notes.findLast((x) => isAbout(x, p));
+  return n ? kindOf(p, n) : '';
+}
 function openNote(n) {
   if (n.image === undefined && isDropped(art.blocks[n.block])) setBrief(false); // the condensed text has no such paragraph
-  const p = { block: n.block, quote: n.quote || '', image: n.image }, q = n.messages.at(-1)?.q;
-  aim(p, pointsOf(p).find((k) => QUESTIONS[k] && !isTerm(p, k) && questionOf(k) === q) || 'ask');
+  const p = { block: n.block, quote: n.quote || '', image: n.image, word: noteWord({ ...n, quote: n.quote || '' }) };
+  aim(p, kindOf(p, n));
   held = true;
 }
 
@@ -282,7 +291,7 @@ function arrangeGoogle({ top, bottom, line, under, pad }) {
     const [from, to] = room[card.side], height = Math.min(Math.max(to - from, 200), 620);
     Object.assign(card.style, { maxHeight: 'none', bottom: 'auto', height: height + 'px', top: (card.side === 'above' || card.side === 'over' ? Math.max(10, to - height) : Math.min(from, all - height - 10)) + 'px' });
   }
-  Object.assign(card.style, { left: pad[0] + 'px', width: $('text').clientWidth - pad[0] - pad[1] + 'px' });
+  Object.assign(card.style, { left: $('text').offsetLeft + pad[0] + 'px', width: $('text').clientWidth - pad[0] - pad[1] + 'px' });
   place();
 }
 addEventListener('resize', () => { card.side = ''; arrange(); });
@@ -290,14 +299,15 @@ addEventListener('resize', () => { card.side = ''; arrange(); });
 // What the points are about is seen in the text: a filled word (and the same word in the other language),
 // a selected passage, or the whole paragraph.
 const titleOf = (p) => { const w = wordOf(p); return !p.quote ? aboutOf(p) : termKey(w) === termKey(p.quote) ? w : `${w} (${p.quote})`; };
-const wordOf = (p) => (p.word?.isConnected ? p.word.textContent.trim() : p.quote);
+const wordOf = (p) => (p.word?.isConnected && p.word.matches('.term') ? p.word.textContent.trim() : p.quote);
 function showAim() {
   for (const x of $('text').querySelectorAll('.aimed')) x.classList.remove('aimed');
   CSS.highlights.delete('aim');
   if (!at) return;
   if (at.quote || kind) unlink(); // the pair of the sentence would only confuse here
   if (!at.quote) { placeOf(at)?.classList.add('aimed'); return; }
-  if (at.word && !card.contains(at.word)) {
+  for (const x of holder(at.block)?.querySelectorAll('.asked') || []) if (x.dataset.quote === at.quote) x.classList.add('aimed');
+  if (at.word?.matches('.term') && !card.contains(at.word)) {
     // The same term in the other language is marked too.
     const half = at.word.closest('.src, .dst'), key = termKey(at.quote);
     for (const x of holder(at.block)?.querySelectorAll('.term') || []) if (half !== x.closest('.src, .dst') && termKey(x.dataset.term) === key) x.classList.add('aimed');
@@ -315,7 +325,7 @@ const yIn = (e) => e.clientY - $('text').getBoundingClientRect().top + $('text')
 $('text').addEventListener('mousemove', (e) => {
   under = e.target;
   if (e.buttons || held || !art) return;
-  const pic = pictureOf(e.target), h = pic || e.target.closest('[data-b]'), word = !pic && h && e.target.closest('.term'), over = word || h;
+  const pic = pictureOf(e.target), h = pic || e.target.closest('[data-b]'), word = !pic && h && wordAt(e.target), over = word || h;
   if (over === last) { if (at && h && !pic && !at.quote && !kind && +h.dataset.b === at.block) follow(e); return; }
   last = over;
   clearTimeout(timer);
@@ -325,7 +335,7 @@ $('text').addEventListener('mousemove', (e) => {
   // From a word back to its paragraph: only after a stop on the text, because the way to the points lies over it too.
   timer = setTimeout(() => {
     if (held || !h.isConnected || (same && !word && !under?.closest('.src, .dst'))) return;
-    if (word) aim({ block: +h.dataset.b, quote: word.dataset.term, word }, explained(termKey(word.dataset.term)) ? 'explain' : '');
+    if (word) { const p = { block: +h.dataset.b, quote: quoteOf(word), word }; aim(p, savedKind(p)); }
     else if (pic) aim(hasRoom(h) ? pictureAt(pic) : null);
     else aim(hasRoom(h) ? { block: +h.dataset.b, quote: '', y } : null);
   }, word ? 320 : same ? 600 : 180);
@@ -350,21 +360,21 @@ document.addEventListener('mousedown', (e) => {
   pressedInText = $('text').contains(e.target) && !inCard(e.target);
   if (dots.contains(e.target)) e.preventDefault(); // the selection stays
   if (card.contains(e.target)) held = true;
-  if (pressedInText && held && e.target.closest('.term') !== at?.word) release();
+  if (pressedInText && held && wordAt(e.target) !== at?.word) release();
 });
 document.addEventListener('mouseup', (e) => {
   if (e.button !== 0 || !pressedInText || !art) return;
   // The browser clears the old selection after mouseup, so wait.
   setTimeout(() => {
     const s = getSelection(), quote = s.toString().trim();
-    if (!quote && e.target.closest?.('a, .term')) return;
+    if (!quote && e.target.closest?.('a, .term, .asked')) return;
     const pic = !quote && pictureOf(e.target);
     if (pic) { clearTimeout(timer); aim(pictureAt(pic)); return; }
     const from = quote ? s.getRangeAt(0).startContainer : e.target;
     const h = (from.nodeType === Node.TEXT_NODE ? from.parentElement : from).closest?.('[data-b]');
     if (!h) { if (at) release(); return; }
     clearTimeout(timer);
-    const block = +h.dataset.b, note = art.notes.findLast((n) => n.block === block && n.image === undefined);
+    const block = +h.dataset.b, note = art.notes.findLast((n) => n.block === block && n.image === undefined && !noteWord(n)); // those with a mark open at it
     if (quote) aim({ block, quote: quote.slice(0, 4000), range: s.getRangeAt(0).cloneRange() });
     else if (note) openNote(note);
     else aim({ block, quote: '', y: yIn(e) });
@@ -381,11 +391,11 @@ $('text').addEventListener('contextmenu', (e) => {
   if (box) menuFor = { box };
   if (box || inCard(e.target)) return;
   clearTimeout(timer);
-  const s = getSelection(), quote = s.toString().trim(), pic = pictureOf(e.target), word = e.target.closest('.term'), h = e.target.closest('[data-b]');
+  const s = getSelection(), quote = s.toString().trim(), pic = pictureOf(e.target), word = wordAt(e.target), h = e.target.closest('[data-b]');
   const start = quote && s.getRangeAt(0).startContainer, from = start && (start.nodeType === Node.TEXT_NODE ? start.parentElement : start).closest?.('[data-b]');
   if (pic) menuFor = pictureAt(pic);
   else if (from) menuFor = { block: +from.dataset.b, quote: quote.slice(0, 4000), range: s.getRangeAt(0).cloneRange() };
-  else if (word && h) menuFor = { block: +h.dataset.b, quote: word.dataset.term, word };
+  else if (word && h) menuFor = { block: +h.dataset.b, quote: quoteOf(word), word };
   else if (h && !e.target.closest('a')) menuFor = { block: +h.dataset.b, quote: '', y: yIn(e) };
   if (menuFor) aim({ ...menuFor, menu: true }); else if (!held) release();
 });
@@ -398,7 +408,7 @@ function pageMenu() {
   const whole = !p.quote && !isPicture(p), half = whole && holder(p.block), seen = half && [...half.querySelectorAll('.src, .dst')].filter((x) => x.offsetParent);
   return {
     title: p.quote ? titleOf(p) : wholeOf(p), picture: isPicture(p) ? pictures()[p.image].src : '',
-    copy: whole ? (seen.length ? seen.map((x) => x.textContent).join('\n\n') : half.textContent).trim() : p.word ? p.word.textContent.trim() : '',
+    copy: whole ? (seen.length ? seen.map((x) => x.textContent).join('\n\n') : half.textContent).trim() : p.word ? wordOf(p) : '',
     items: pointsOf(p).filter((k) => k !== 'redo' || !art.running).map((k) => [k, nameOf(p, k)]),
   };
 }
@@ -424,21 +434,22 @@ async function pictureData(img) {
 
 function openTerm(word, byKey) {
   clearTimeout(timer);
-  const term = word.dataset.term, ready = explained(termKey(term)), inside = card.contains(word);
+  const term = quoteOf(word), ready = explained(termKey(term)), inside = card.contains(word);
   if (!inside && held && at?.word === word) { release(); return; }
   const next = inside ? { block: at.block, quote: term, parent: at.quote } : { block: +word.closest('[data-b]').dataset.b, quote: term, word };
   // The settings say who explains terms. A ready explanation opens in any case.
-  const byGoogle = !ready && settings.explain === 'google';
+  const saved = !inside && !ready && savedKind(next);
+  const byGoogle = !ready && !saved && settings.explain === 'google';
   if (inside) { trail.push({ at, kind }); at = next; kind = ''; held = false; } else aim(next);
-  pick(byGoogle ? 'google' : 'explain');
+  pick(saved || (byGoogle ? 'google' : 'explain'));
   if (byKey) card.focus({ preventScroll: true });
 }
 $('text').addEventListener('click', (e) => {
-  const word = e.target.closest('.term');
+  const word = wordAt(e.target);
   if (word && getSelection().isCollapsed) openTerm(word, false);
 });
 $('text').addEventListener('keydown', (e) => {
-  if (!e.target.classList.contains('term') || (e.key !== 'Enter' && e.key !== ' ')) return;
+  if (!e.target.matches('.term, .asked') || (e.key !== 'Enter' && e.key !== ' ')) return;
   e.preventDefault();
   openTerm(e.target, true);
 });
@@ -486,7 +497,7 @@ function listNotes() {
   const d = el('dialog', {});
   const items = [...art.notes].sort((a, b) => a.block - b.block).map((n) => {
     const go = el('button', { type: 'button', className: 'link clamp', textContent: n.image !== undefined ? t('card.aboutPicture') : n.quote || wording(n.block) || t('panel.fragment') });
-    go.onclick = () => { d.close(); placeOf(n)?.scrollIntoView({ block: 'center' }); openNote(n); };
+    go.onclick = () => { d.close(); goToNote(n); };
     return el('div', { className: 'item' }, go, el('small', { textContent: n.messages.map((m) => m.q).join(' · ') }));
   });
   d.append(el('h2', { textContent: t('panel.title') }), el('div', { className: 'items' }, ...items), el('div', { className: 'row end' }, el('button', { type: 'button', textContent: t('common.close'), onclick: () => d.close() })));

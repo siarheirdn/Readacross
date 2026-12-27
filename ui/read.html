@@ -9,6 +9,7 @@
 <body class="reader">
 <header class="bar">
   <button type="button" id="home" data-t-title="tabs.home"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7.5 8 2.5l5.5 5M4 6.5v7h8v-7M6.8 13.5v-4h2.4v4"/></svg></button>
+  <button type="button" id="contentsButton" data-t-title="contents.title"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h.01M2.5 8h.01M2.5 12h.01M5.5 4h8M5.5 8h8M5.5 12h8"/></svg></button>
   <button type="button" id="title" data-t-title="bar.title"></button>
   <input id="address" type="text" data-t-placeholder="bar.address" spellcheck="false" autocomplete="off" hidden>
   <button type="button" id="site" data-t-title="read.source" hidden></button>
@@ -33,7 +34,9 @@
 </form>
 <p id="error" class="error" role="alert" hidden></p>
 <div class="cols">
+  <nav id="contents" hidden></nav>
   <article id="text"></article>
+  <div id="map" aria-hidden="true"></div>
 </div>
 <footer id="progress" hidden>
   <progress id="done"></progress>
@@ -48,5 +51,6 @@
 <script src="card.js"></script>
 <script src="brief.js"></script>
 <script src="read.js"></script>
+<script src="around.js"></script>
 </body>
 </html>
